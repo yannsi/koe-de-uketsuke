@@ -125,6 +125,10 @@ import { GoogleGenAI, Modality } from "https://cdn.jsdelivr.net/npm/@google/gena
 const WORKER_URL = "https://koe-de-uketsuke.okc-kamisato.workers.dev/session";
 // 1回の会話の長さの上限（分）。使いすぎ防止
 const MAX_MINUTES = 5;
+// 名前の漢字（読み → 漢字）。聞き取りで字をまちがえやすい名前を足していく
+const NAMAE_JISHO = [
+  ["かみさと", "神里"],
+];
 // ==============================
 
 // ---- 受付票に書き込む道具（AIが呼ぶ）----
@@ -170,6 +174,11 @@ function makeInstructions() {
 - 一度に聞くのは一つだけ。
 - 専門用語やカタカナ語は使わない。
 - 医療の相談や判断はしない。聞かれたら「担当の者からお返事します」と伝える。
+
+# 名前の漢字
+- 名前は、読みが同じでも漢字がちがうことが多い。次の読みは、必ずこの漢字で書く。
+${NAMAE_JISHO.map(([yomi, kanji]) => `  - ${yomi} → ${kanji}`).join("\n")}
+- 一覧にない名前で漢字に自信がないときは、読み上げで確認するときに「〇〇さんは、どんな字を書きますか？」と一度だけ聞く。それでも分からなければ、ひらがなで書く。
 
 # 聞き取ること
 1. どなたの予約か（利用者の名前）
