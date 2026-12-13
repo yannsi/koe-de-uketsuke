@@ -81,6 +81,11 @@
   .card dd { margin: 0; font-weight: 700; }
   .card dd.name { font-size: 23px; letter-spacing: .03em; color: var(--ink); word-break: keep-all; }
   .card .btns { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .card .when { float: right; font-size: 15px; color: var(--sub); font-weight: 400; margin-top: 4px; }
+  .card button.del { margin-left: auto; color: var(--sub); }
+  button.danger { background: #b3261e !important; color: #fff !important; border-color: #b3261e !important; }
+  .keep-note { font-size: 14px; color: var(--sub); margin: -4px 0 10px; }
+  #cardTools { text-align: right; margin-top: 4px; }
   .card button, .small-btn {
     font-family: inherit; font-size: 17px; padding: 8px 16px; border-radius: 8px;
     border: 1px solid var(--line); background: #fff; cursor: pointer;
@@ -110,7 +115,9 @@
   </div>
 
   <h2>受付票</h2>
+  <p class="keep-note">受付票は、このスマホのこのブラウザの中にだけ残ります（ほかの人のスマホには出ません）。</p>
   <div id="cards"><p class="empty">まだありません。内容を確認すると、ここに出てきます。</p></div>
+  <div id="cardTools" hidden><button class="small-btn" id="clearAll" type="button">受付票を全部消す</button></div>
 
   <h2>会話</h2>
   <div id="log"><p class="empty hint">たとえば「母のヤマダハナコの予約です。来週の火曜日、朝10時に、みどり病院です。車椅子で、往復お願いしたいです」のように話してみてください。</p></div>
@@ -311,7 +318,7 @@ let micStream = null, micCtx = null, micNode = null, outCtx = null;
 let nextPlayTime = 0; const playing = new Set();
 let aiTurnDone = true, wakeLock = null;
 let curMe = null, curAi = null;
-let timerId = null, startedAt = 0, cardCount = 0;
+let timerId = null, startedAt = 0;
 
 // ---- 合言葉（この端末だけに保存）----
 function loadAikotoba() { try { return localStorage.getItem("koe-aikotoba") || ""; } catch { return ""; } }
@@ -431,19 +438,67 @@ async function copyText(text, button) {
   }
   const old = button.textContent; button.textContent = "コピーしました"; setTimeout(() => (button.textContent = old), 1500);
 }
+// ---- 受付票をこのスマホの中に残す（localStorage）----
+const STORE_KEY = "koe-uketsukehyo";
+function loadCards() { try { return JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); } catch { return []; } }
+function saveCards() { try { localStorage.setItem(STORE_KEY, JSON.stringify(savedCards)); } catch {} }
+let savedCards = loadCards();
+
+function uketsukeJikan(ms) {
+  const d = new Date(ms);
+  return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+// 2回押すと実行するボタン（押しまちがい防止）
+function twoTap(button, label, confirmLabel, action) {
+  let armed = false, timer = null;
+  button.textContent = label;
+  button.onclick = () => {
+    if (!armed) {
+      armed = true; button.textContent = confirmLabel; button.classList.add("danger");
+      timer = setTimeout(() => { armed = false; button.textContent = label; button.classList.remove("danger"); }, 3000);
+      return;
+    }
+    clearTimeout(timer);
+    armed = false; button.textContent = label; button.classList.remove("danger");
+    action();
+  };
+}
+
+function updateCardTools() {
+  const has = savedCards.length > 0;
+  $("cardTools").hidden = !has;
+  if (!has && !cardsEl.querySelector(".card")) {
+    cardsEl.innerHTML = '<p class="empty">まだありません。内容を確認すると、ここに出てきます。</p>';
+  }
+}
+
+// AIが道具を呼んだとき：保存して表示
 function addCard(kind, a) {
+  if (!KINDS[kind]) return;
+  const no = savedCards.length ? savedCards[savedCards.length - 1].no + 1 : 1;
+  const entry = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, no, at: Date.now(), kind, a };
+  savedCards.push(entry);
+  saveCards();
+  renderCard(entry);
+  updateCardTools();
+}
+
+function renderCard(entry) {
+  const { kind, a } = entry;
   const k = KINDS[kind]; if (!k) return;
   clearEmpty(cardsEl);
-  cardCount++;
   const card = document.createElement("div");
   card.className = "card";
   card.style.setProperty("--kind", k.color);
   const h = document.createElement("h3");
   const badge = document.createElement("span"); badge.className = "badge"; badge.textContent = k.label;
-  h.append(badge, document.createTextNode(` 受付 ${cardCount}`));
+  h.append(badge, document.createTextNode(` 受付 ${entry.no}`));
   if (kind === "dengon" && a.isogi === "急ぎ") {
     const q = document.createElement("span"); q.className = "badge"; q.textContent = "急ぎ"; h.append(" ", q);
   }
+  const when = document.createElement("span"); when.className = "when"; when.textContent = uketsukeJikan(entry.at);
+  h.append(when);
   card.appendChild(h);
   const dl = document.createElement("dl");
   for (const [label, v, cls] of k.rows(a)) {
@@ -457,10 +512,28 @@ function addCard(kind, a) {
   const c1 = document.createElement("button"); c1.className = "main"; c1.textContent = "LINE用にコピー";
   c1.onclick = () => copyText(cardText(kind, a), c1);
   const c2 = document.createElement("button"); c2.textContent = "データでコピー";
-  c2.onclick = () => copyText(JSON.stringify({ shurui: k.label, ...a }, null, 2), c2);
-  btns.append(c1, c2); card.appendChild(btns);
+  c2.onclick = () => copyText(JSON.stringify({ shurui: k.label, uketsuke: uketsukeJikan(entry.at), ...a }, null, 2), c2);
+  const del = document.createElement("button"); del.className = "del";
+  twoTap(del, "消す", "もう一度押すと消えます", () => {
+    savedCards = savedCards.filter((e) => e.id !== entry.id);
+    saveCards();
+    card.remove();
+    updateCardTools();
+  });
+  btns.append(c1, c2, del); card.appendChild(btns);
   cardsEl.prepend(card);
 }
+
+// 「全部消す」
+twoTap($("clearAll"), "受付票を全部消す", "もう一度押すと全部消えます", () => {
+  savedCards = []; saveCards();
+  cardsEl.querySelectorAll(".card").forEach((c) => c.remove());
+  updateCardTools();
+});
+
+// ページを開いたときに、残っている受付票を出す（新しいものが上）
+savedCards.forEach(renderCard);
+updateCardTools();
 
 // ---- 声の再生（Geminiの声：16bit PCM）----
 function playPcm(b64, mimeType) {
