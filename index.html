@@ -317,6 +317,7 @@ let session = null, connecting = false;
 let micStream = null, micCtx = null, micNode = null, outCtx = null;
 let nextPlayTime = 0; const playing = new Set();
 let aiTurnDone = true, wakeLock = null;
+let micQuietUntil = 0; // 受付の声が流れている間と、その直後はマイクの音を送らない
 let curMe = null, curAi = null;
 let timerId = null, startedAt = 0;
 
@@ -556,6 +557,7 @@ function playPcm(b64, mimeType) {
   playing.add(src);
   src.onended = () => {
     playing.delete(src);
+    if (playing.size === 0) micQuietUntil = Date.now() + 400;
     if (playing.size === 0 && aiTurnDone && session) setStatus("どうぞ、お話しください", "listen");
   };
 }
@@ -592,6 +594,8 @@ async function startMic() {
   let pending = [], count = 0;
   micNode.port.onmessage = (e) => {
     if (!session) return;
+    // 受付の声をマイクが拾って、受付が自分の声で話を止めてしまうのを防ぐ
+    if (playing.size > 0 || Date.now() < micQuietUntil) { pending = []; count = 0; return; }
     pending.push(e.data); count += e.data.length;
     if (count < chunk) return;
     const pcm = new Int16Array(count);
@@ -666,6 +670,8 @@ async function start() {
   outCtx = new AudioContext({ sampleRate: 24000 });
   micCtx = new AudioContext();
   outCtx.resume(); micCtx.resume();
+  // 通知などで音が止められたら、すぐ戻す（iPhone で起きやすい）
+  for (const c of [outCtx, micCtx]) c.onstatechange = () => { if (session && c.state !== "running" && c.state !== "closed") c.resume().catch(() => {}); };
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     const { token, model, voice } = await getKey();
@@ -679,6 +685,10 @@ async function start() {
         inputAudioTranscription: {},
         outputAudioTranscription: {},
         tools: [TOOLS],
+        // 小さな物音で「話し始めた」と思わないように。言葉の間を少し長めに待つ
+        realtimeInputConfig: {
+          automaticActivityDetection: { startOfSpeechSensitivity: "START_SENSITIVITY_LOW", silenceDurationMs: 800 },
+        },
       },
       callbacks: {
         onmessage: onMessage,
@@ -727,7 +737,7 @@ function stop(message) {
   try { micCtx && micCtx.close(); } catch {}
   try { outCtx && outCtx.close(); } catch {}
   micStream = micNode = micCtx = outCtx = null;
-  curMe = curAi = null; aiTurnDone = true;
+  curMe = curAi = null; aiTurnDone = true; micQuietUntil = 0;
   try { wakeLock && wakeLock.release(); } catch {}
   wakeLock = null;
   btn.innerHTML = '<span class="ico">🎙️</span>話しはじめる';
@@ -737,6 +747,11 @@ function stop(message) {
 }
 
 btn.onclick = () => (session ? stop() : (connecting ? null : start()));
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && session) {
+    outCtx?.resume().catch(() => {}); micCtx?.resume().catch(() => {});
+  }
+});
 
 // 動作確認用（開発者ツールから使える）
 window.__koe = { onMessage, addCard, cardText, setStatus, KINDS };

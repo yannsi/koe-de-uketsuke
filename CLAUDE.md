@@ -11,6 +11,8 @@
   - 受付票の見た目・LINE用の文章は `KINDS`（種類ごとに label・色・rows・text）で決める
   - 受付票は localStorage（キー `koe-uketsukehyo`）に `{id, no, at, kind, a}` の配列で残す。そのスマホのそのブラウザだけ。消すボタンは2回押しで実行
   - マイクは AudioWorklet で 16bit PCM にして 0.1 秒ずつ送る。返ってくる声は 24kHz の 16bit PCM を再生
+  - 受付の声が流れている間と、その後0.4秒はマイクの音を送らない（スピーカーの声をマイクが拾い、受付が自分で話を止めて「途中で聞こえなくなる」のを防ぐ）。そのため、受付が話している途中で割り込むことはできない
+  - 話し始めの判定は感度「低」、言葉の間は800ミリ秒まで待つ（`realtimeInputConfig`）
 - `worker/src/index.js` … Cloudflare Worker。`POST /session` で Gemini の一時キー（v1alpha の auth_tokens、1回だけ・10分まで）を作って返す。モデル名と声もここから渡す
 - `worker/wrangler.toml` … 送信元の制限、モデル、声
 
