@@ -55,6 +55,21 @@
   #status.speak { color: var(--accent); }
   #timer { color: var(--sub); font-size: 15px; min-height: 1.5em; }
 
+  /* 「受付が話す」「聞くだけ」の切り替え */
+  .mode { display: flex; gap: 0; margin: 0 auto 16px; max-width: 420px; border: 2px solid var(--accent); border-radius: 12px; overflow: hidden; }
+  .mode button {
+    flex: 1; font-family: inherit; font-size: 18px; font-weight: 700; padding: 10px 6px; line-height: 1.3;
+    border: none; background: #fff; color: var(--accent); cursor: pointer;
+  }
+  .mode button + button { border-left: 2px solid var(--accent); }
+  .mode button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .mode button:disabled { cursor: not-allowed; opacity: .55; }
+  .mode button small { display: block; font-size: 13px; font-weight: 400; }
+  #kikuNote { margin: -4px auto 14px; max-width: 520px; text-align: left; }
+  /* 聞くだけ版：音が入っているか分かる棒 */
+  #meter { width: 220px; height: 14px; margin: 8px auto 0; border-radius: 7px; background: var(--line); overflow: hidden; }
+  #meter span { display: block; height: 100%; width: 0; background: var(--ok); transition: width .1s; }
+
   h2 { font-size: 21px; margin: 28px 0 10px; border-bottom: 2px solid var(--line); padding-bottom: 4px; }
 
   #log { display: flex; flex-direction: column; gap: 10px; }
@@ -64,6 +79,7 @@
   .msg .who { display: block; font-size: 13px; color: var(--sub); }
   .msg.pending { color: var(--sub); }
   .empty { color: var(--sub); font-size: 16px; }
+  .kugiri { color: var(--sub); font-size: 15px; text-align: center; margin: 6px 0 0; }
 
   .card {
     --kind: var(--ok);
@@ -96,6 +112,7 @@
   .card button.main { background: var(--kind); color: #fff; border-color: var(--kind); font-weight: 700; }
 
   .err { color: #b3261e; font-weight: 700; }
+  .card p.mikakunin.kikitori { background: #e8f0fb; border-color: #2b5c9e; color: #1d3f6e; }
   .card p.mikakunin {
     margin: 0 0 10px; padding: 8px 10px; border-radius: 8px;
     background: #fff4d6; border: 2px dashed #b07a00; color: #5c4000; font-weight: 700; font-size: 17px;
@@ -111,13 +128,20 @@
 <body>
 <main>
   <h1>声で受付</h1>
-  <p class="lead">ボタンを押して話してください。新しい予約・変更・キャンセル・伝言・新規の相談を、AIが聞き取って受付票にします。</p>
+  <p class="lead" id="lead">ボタンを押して話してください。新しい予約・変更・キャンセル・伝言・新規の相談を、AIが聞き取って受付票にします。</p>
 
   <div class="notice">試作中です。本物の利用者さんのお名前や情報は話さないでください（架空の名前で試してください）。話した声はGoogleのGeminiに送られ、無料枠ではサービス改善に使われることがあります。</div>
+
+  <div class="mode" role="group" aria-label="使い方">
+    <button type="button" data-mode="hanasu" aria-pressed="true">受付が話す<small>AIが電話に出る</small></button>
+    <button type="button" data-mode="kiku" aria-pressed="false">聞くだけ<small>職員が電話に出る</small></button>
+  </div>
+  <p id="kikuNote" class="hint" hidden>職員がふだんどおり電話に出ます。電話をスピーカーにして、このスマホ（パソコン）を近くに置いてから「聞きはじめる」を押してください。AIは何も話しません。電話が終わったら「聞きおわる」を押すと、会話を文字にして受付票を作ります。<br>※電話をかけているスマホとは別の機械で開いてください（電話中はマイクを電話が使うため）。</p>
 
   <div class="talk">
     <button id="btn" type="button"><span class="ico">🎙️</span>話しはじめる</button>
     <div id="status">　</div>
+    <div id="meter" hidden><span></span></div>
     <div id="timer"></div>
   </div>
 
@@ -154,6 +178,8 @@ const WORKER_URL = "https://koe-de-uketsuke.okc-kamisato.workers.dev/session";
 const MAX_MINUTES = 9;
 // 相手が黙ってから、受付が話し始めるまで待つ時間（秒）。ゆっくり話す方が多いので長め
 const MATSU_BYOU = 1.5;
+// 聞くだけ版（職員が電話に出て、AIは聞くだけ）の1回の録音の上限（分）
+const KIKITORI_MAX_MINUTES = 15;
 // ==============================
 
 // ---- 新規受付フォームの「希望サービス内容」の選択肢（フォームと同じ言葉・同じ順番）----
@@ -565,11 +591,12 @@ function setStatus(text, cls = "") { statusEl.textContent = text || "　"; statu
 
 // ---- 会話の吹き出し ----
 function clearEmpty(el) { const e = el.querySelector(".empty"); if (e) e.remove(); }
-function newBubble(who) {
+function newBubble(who, label) {
   clearEmpty(logEl);
   const b = document.createElement("div");
   b.className = "msg " + who;
-  b.innerHTML = `<span class="who">${who === "me" ? "あなた" : "受付"}</span><span class="t"></span>`;
+  b.innerHTML = '<span class="who"></span><span class="t"></span>';
+  b.querySelector(".who").textContent = label || (who === "me" ? "あなた" : "受付");
   logEl.appendChild(b);
   return b;
 }
@@ -698,11 +725,15 @@ const KINDS = {
   },
 };
 
-// 会話の文字起こしから作った（受付係の確認が済んでいない）受付票の印
+// 会話の文字起こしから作った受付票の印
+//   true … AIの受付が、最後の確認の前に切れた
+//   "kikitori" … 聞くだけ版（職員が電話に出た会話）から作った
 const MIKAKUNIN = "会話から作成・未確認";
+const KIKITORI = "電話の聞き取りから作成・要確認";
+const shirushi = (m) => (m === "kikitori" ? KIKITORI : m ? MIKAKUNIN : "");
 function cardText(kind, a, mikakunin) {
   const k = KINDS[kind] || KINDS.dengon;
-  const tsuika = [kind === "dengon" && a.isogi === "急ぎ" ? "急ぎ" : "", mikakunin ? MIKAKUNIN : ""].filter(Boolean);
+  const tsuika = [kind === "dengon" && a.isogi === "急ぎ" ? "急ぎ" : "", shirushi(mikakunin)].filter(Boolean);
   const head = `【${[k.label, ...tsuika].join("・")}】`;
   return [head, ...k.text(a), a.memo ? `メモ：${a.memo}` : ""].filter(Boolean).join("\n");
 }
@@ -749,12 +780,12 @@ function updateCardTools() {
   }
 }
 
-// AIが道具を呼んだとき：保存して表示（mikakunin＝会話の文字起こしから作った受付票）
+// AIが道具を呼んだとき：保存して表示（mikakunin＝会話の文字起こしから作った受付票。true か "kikitori"）
 function addCard(kind, a, mikakunin) {
   if (!KINDS[kind]) return;
   const no = savedCards.length ? savedCards[savedCards.length - 1].no + 1 : 1;
   const entry = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, no, at: Date.now(), kind, a };
-  if (mikakunin) entry.mikakunin = true;
+  if (mikakunin) entry.mikakunin = mikakunin === "kikitori" ? "kikitori" : true;
   savedCards.push(entry);
   saveCards();
   renderCard(entry);
@@ -778,8 +809,11 @@ function renderCard(entry) {
   h.append(when);
   card.appendChild(h);
   if (entry.mikakunin) {
-    const note = document.createElement("p"); note.className = "mikakunin";
-    note.textContent = `${MIKAKUNIN}：受付の最後の確認の前に会話が終わったので、会話から作りました。まちがいがあるかもしれません。`;
+    const kiki = entry.mikakunin === "kikitori";
+    const note = document.createElement("p"); note.className = "mikakunin" + (kiki ? " kikitori" : "");
+    note.textContent = kiki
+      ? `${KIKITORI}：職員が受けた電話の会話から、AIが作りました。聞き間違いがあるかもしれません。`
+      : `${MIKAKUNIN}：受付の最後の確認の前に会話が終わったので、会話から作りました。まちがいがあるかもしれません。`;
     card.appendChild(note);
   }
   const dl = document.createElement("dl");
@@ -794,7 +828,7 @@ function renderCard(entry) {
   const c1 = document.createElement("button"); c1.className = "main"; c1.textContent = "LINE用にコピー";
   c1.onclick = () => copyText(cardText(kind, a, entry.mikakunin), c1);
   const c2 = document.createElement("button"); c2.textContent = "データでコピー";
-  c2.onclick = () => copyText(JSON.stringify({ shurui: k.label, uketsuke: uketsukeJikan(entry.at), ...(entry.mikakunin ? { mikakunin: true } : {}), ...a }, null, 2), c2);
+  c2.onclick = () => copyText(JSON.stringify({ shurui: k.label, uketsuke: uketsukeJikan(entry.at), ...(entry.mikakunin ? { mikakunin: shirushi(entry.mikakunin) } : {}), ...a }, null, 2), c2);
   const del = document.createElement("button"); del.className = "del";
   twoTap(del, "消す", "もう一度押すと消えます", () => {
     savedCards = savedCards.filter((e) => e.id !== entry.id);
@@ -961,6 +995,31 @@ function workerHeaders() {
   return headers;
 }
 
+const workerUrl = (path) => WORKER_URL.replace(/\/session$/, path);
+
+// ---- 会話の文字起こしから受付票を作る（Worker の /seiri）----
+// mode：「kikitori」＝聞くだけ版（職員が電話に出た会話）。それ以外＝AIの受付が途中で切れた会話
+// 作った受付票の数を返す
+async function seiriSuru(kaiwaText, mode) {
+  const r = await fetch(workerUrl("/seiri"), {
+    method: "POST",
+    headers: workerHeaders(),
+    body: JSON.stringify({
+      kaiwa: kaiwaText,
+      tools: TOOLS.functionDeclarations,
+      today: todayJST().label,
+      shiji: makeInstructions(),
+      mode: mode || "",
+    }),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401) { $("settings").open = true; throw new Error("合言葉を「設定」に入れてください"); }
+  if (!r.ok) throw new Error((data.error || "会話から受付票を作れませんでした") + (data.detail ? `（${data.detail}）` : ""));
+  const calls = (data.calls || []).filter((c) => KINDS[c.name]);
+  for (const c of calls) addCard(c.name, c.args || {}, mode === "kikitori" ? "kikitori" : true);
+  return calls.length;
+}
+
 // ---- 受付票ができないまま会話が終わったとき：文字起こしから受付票を作る ----
 // 相手が少しでも用件を話していたら（あいさつだけなら作らない）
 const SEIRI_SAITEI_MOJI = 10;
@@ -973,25 +1032,151 @@ async function kaiwaKaraSeiri(nokori) {
     .join("\n");
   setStatus("受付票ができないまま終わったので、会話から受付票を作っています…");
   try {
-    const r = await fetch(WORKER_URL.replace(/\/session$/, "/seiri"), {
-      method: "POST",
-      headers: workerHeaders(),
-      body: JSON.stringify({
-        kaiwa: kaiwaText,
-        tools: TOOLS.functionDeclarations,
-        today: todayJST().label,
-        shiji: makeInstructions(),
-      }),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error((data.error || "会話から受付票を作れませんでした") + (data.detail ? `（${data.detail}）` : ""));
-    const calls = (data.calls || []).filter((c) => KINDS[c.name]);
-    if (!calls.length) { setStatus("会話の中に、受付票に書けることがありませんでした"); return; }
-    for (const c of calls) addCard(c.name, c.args || {}, true);
-    setStatus(`会話から受付票を${calls.length}件作りました（未確認）。内容を確かめてください`, "listen");
+    const n = await seiriSuru(kaiwaText);
+    setStatus(n ? `会話から受付票を${n}件作りました（未確認）。内容を確かめてください` : "会話の中に、受付票に書けることがありませんでした", n ? "listen" : "");
   } catch (err) {
     console.error(err);
     setStatus(err.message || "会話から受付票を作れませんでした", "err");
+  }
+}
+
+// ==== 聞くだけ版：職員が電話に出て、AIは何も話さずに聞く ====
+// 録音して、終わったら Worker の /mojiokoshi で文字にし（話し手を「職員」「相手」に分ける）、/seiri で受付票にする
+const LEAD_HANASU = $("lead").textContent;
+let mode = (() => { try { return localStorage.getItem("koe-mode") === "kiku" ? "kiku" : "hanasu"; } catch { return "hanasu"; } })();
+let rec = null, recStream = null, recChunks = [], recCtx = null, meterTimer = null, kikuBusy = false;
+const modeBtns = [...document.querySelectorAll(".mode button")];
+
+function btnLabel() {
+  if (mode === "kiku") {
+    btn.innerHTML = rec ? '<span class="ico">⏹️</span>聞きおわる' : '<span class="ico">🎧</span>聞きはじめる';
+  } else {
+    btn.innerHTML = session ? '<span class="ico">⏹️</span>おわる' : '<span class="ico">🎙️</span>話しはじめる';
+  }
+}
+function setMode(m) {
+  mode = m === "kiku" ? "kiku" : "hanasu";
+  try { localStorage.setItem("koe-mode", mode); } catch {}
+  modeBtns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+  $("kikuNote").hidden = mode !== "kiku";
+  $("lead").textContent = mode === "kiku"
+    ? "職員が受けている電話の会話を聞いて、AIが受付票にします（AIは何も話しません）。"
+    : LEAD_HANASU;
+  btnLabel();
+  setStatus("　");
+}
+function lockMode(lock) { modeBtns.forEach((b) => (b.disabled = lock)); }
+modeBtns.forEach((b) => (b.onclick = () => { if (!rec && !session && !connecting && !kikuBusy) setMode(b.dataset.mode); }));
+setMode(mode);
+
+// 録音の形式（Android・パソコンの Chrome は webm、iPhone の Safari は mp4）
+function rokuonKeishiki() {
+  for (const t of ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]) {
+    if (window.MediaRecorder?.isTypeSupported?.(t)) return t;
+  }
+  return "";
+}
+
+async function startKiku() {
+  if (!window.MediaRecorder) { setStatus("このブラウザでは録音できません", "err"); return; }
+  if (!loadAikotoba()) { $("settings").open = true; setStatus("合言葉を「設定」に入れてください", "err"); return; }
+  btn.disabled = true; lockMode(true);
+  try {
+    // スピーカーの声も拾いたいので、エコー消しは切る
+    recStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+    const mimeType = rokuonKeishiki();
+    rec = new MediaRecorder(recStream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 32000 });
+    recChunks = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
+    rec.start(1000);
+
+    // 音が入っているか分かる棒
+    recCtx = new AudioContext();
+    const an = recCtx.createAnalyser(); an.fftSize = 512;
+    recCtx.createMediaStreamSource(recStream).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    $("meter").hidden = false;
+    meterTimer = setInterval(() => {
+      an.getByteTimeDomainData(buf);
+      let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      $("meter").firstElementChild.style.width = `${Math.min(100, Math.round((peak / 128) * 160))}%`;
+    }, 100);
+
+    try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
+    btn.classList.add("on"); btnLabel();
+    setStatus("聞いています（AIは話しません）", "listen");
+    startedAt = Date.now();
+    timerId = setInterval(tick, 1000); tick();
+  } catch (err) {
+    console.error(err);
+    cleanupKiku();
+    setStatus(err.name === "NotAllowedError" ? "マイクを許可してください" : (err.message || "録音を始められませんでした"), "err");
+  } finally {
+    btn.disabled = false;
+    if (!rec) lockMode(false);
+  }
+}
+
+function cleanupKiku() {
+  clearInterval(timerId); timerId = null;
+  clearInterval(meterTimer); meterTimer = null;
+  recStream && recStream.getTracks().forEach((t) => t.stop());
+  try { recCtx && recCtx.close(); } catch {}
+  recStream = recCtx = null; rec = null;
+  $("meter").hidden = true;
+  try { wakeLock && wakeLock.release(); } catch {}
+  wakeLock = null;
+  timerEl.textContent = "";
+  btn.classList.remove("on"); btnLabel();
+}
+
+function stopKiku(message) {
+  if (!rec) return;
+  const r = rec, type = r.mimeType || rokuonKeishiki() || "audio/webm";
+  const byou = Math.round((Date.now() - startedAt) / 1000);
+  r.onstop = () => {
+    const blob = new Blob(recChunks, { type: type.split(";")[0] });
+    recChunks = [];
+    kikiotoshiShori(blob, byou, message);
+  };
+  try { r.stop(); } catch { r.onstop(); }
+  cleanupKiku();
+  kikuBusy = true; btn.disabled = true; // 文字にし終わるまで次を始めない
+}
+
+async function kikiotoshiShori(blob, byou, message) {
+  try {
+    if (byou < 3 || blob.size < 2000) { setStatus("録音が短すぎました"); return; }
+    setStatus((message ? message + "。" : "") + "会話を文字にしています…（少し時間がかかります）");
+    const r = await fetch(workerUrl("/mojiokoshi"), {
+      method: "POST",
+      headers: { "Content-Type": blob.type || "audio/webm", ...(loadAikotoba() ? { "X-Aikotoba": loadAikotoba() } : {}) },
+      body: blob,
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.status === 401) { $("settings").open = true; throw new Error("合言葉を「設定」に入れてください"); }
+    if (!r.ok) throw new Error((data.error || "会話を文字にできませんでした") + (data.detail ? `（${data.detail}）` : ""));
+    const kaiwa = (data.kaiwa || []).filter((t) => t.text);
+    if (!kaiwa.length) { setStatus("会話が聞き取れませんでした。電話のスピーカーの近くに置いて、もう一度試してください", "err"); return; }
+
+    // 会話を画面に出す（相手は左、職員は右）
+    const hr = document.createElement("p"); hr.className = "kugiri";
+    hr.textContent = `── 電話の聞き取り（${uketsukeJikan(Date.now())}・${Math.floor(byou / 60)}分${byou % 60}秒）──`;
+    clearEmpty(logEl); logEl.appendChild(hr);
+    for (const t of kaiwa) addText(newBubble(t.who === "職員" ? "me" : "ai", t.who), t.text);
+
+    const aiteMoji = kaiwa.filter((t) => t.who === "相手").reduce((n, t) => n + t.text.length, 0);
+    const zenbu = kaiwa.reduce((n, t) => n + t.text.length, 0);
+    if (Math.max(aiteMoji, zenbu / 2) < SEIRI_SAITEI_MOJI) { setStatus("会話が短く、受付票に書けることがありませんでした"); return; }
+
+    setStatus("受付票を作っています…");
+    const n = await seiriSuru(kaiwa.map((t) => `${t.who}：${t.text}`).join("\n"), "kikitori");
+    setStatus(n ? `受付票を${n}件作りました。内容を確かめてください` : "会話の中に、受付票に書けることがありませんでした", n ? "listen" : "");
+  } catch (err) {
+    console.error(err);
+    setStatus(err.message || "うまくいきませんでした", "err");
+  } finally {
+    kikuBusy = false; btn.disabled = false; lockMode(false);
   }
 }
 
@@ -1005,7 +1190,7 @@ async function getKey() {
 }
 
 async function start() {
-  btn.disabled = true; connecting = true;
+  btn.disabled = true; connecting = true; lockMode(true);
   kaiwa = []; kakitaKazu = 0;
   setStatus("つないでいます…");
   // 音の準備はボタンを押した直後に（スマホの決まり）
@@ -1069,8 +1254,9 @@ async function start() {
 
 function tick() {
   const sec = Math.floor((Date.now() - startedAt) / 1000);
-  timerEl.textContent = `話した時間 ${Math.floor(sec / 60)}分${String(sec % 60).padStart(2, "0")}秒（${MAX_MINUTES}分で自動で終わります）`;
-  if (sec >= MAX_MINUTES * 60) stop("時間になったので終わりました");
+  const kiku = mode === "kiku", max = kiku ? KIKITORI_MAX_MINUTES : MAX_MINUTES;
+  timerEl.textContent = `${kiku ? "聞いた" : "話した"}時間 ${Math.floor(sec / 60)}分${String(sec % 60).padStart(2, "0")}秒（${max}分で自動で終わります）`;
+  if (sec >= max * 60) kiku ? stopKiku("時間になったので終わりました") : stop("時間になったので終わりました");
 }
 
 function stop(message) {
@@ -1086,8 +1272,7 @@ function stop(message) {
   curMe = curAi = null; aiTurnDone = true; micQuietUntil = 0;
   try { wakeLock && wakeLock.release(); } catch {}
   wakeLock = null;
-  btn.innerHTML = '<span class="ico">🎙️</span>話しはじめる';
-  btn.classList.remove("on");
+  btn.classList.remove("on"); btnLabel(); lockMode(false);
   timerEl.textContent = "";
   setStatus(message || "終わりました");
   // 受付票が1枚もできないまま終わったら、会話の文字起こしから作る
@@ -1096,7 +1281,10 @@ function stop(message) {
   if (kaita === 0 && nokori.length) kaiwaKaraSeiri(nokori);
 }
 
-btn.onclick = () => (session ? stop() : (connecting ? null : start()));
+btn.onclick = () => {
+  if (mode === "kiku") return kikuBusy ? null : (rec ? stopKiku() : startKiku());
+  return session ? stop() : (connecting ? null : start());
+};
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && session) {
     outCtx?.resume().catch(() => {}); micCtx?.resume().catch(() => {});
@@ -1104,7 +1292,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // 動作確認用（開発者ツールから使える）
-window.__koe = { onMessage, addCard, cardText, setStatus, KINDS, kaiwaKaraSeiri };
+window.__koe = { onMessage, addCard, cardText, setStatus, KINDS, kaiwaKaraSeiri, kikiotoshiShori, setMode };
 </script>
 </body>
 </html>

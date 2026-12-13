@@ -13,6 +13,8 @@ VOICE = "Kore"
 # 受付票ができないまま会話が終わったとき、文字起こしから受付票を作るモデル（文字のモデル）。
 # カンマ区切りで並べると、前のモデルがうまくいかないとき次を試す
 SEIRI_MODEL = "gemini-3.8-flash,gemini-3.7-flash"
+# 聞くだけ版の録音を文字にするモデル。書かなければ SEIRI_MODEL と同じ
+# MOJIOKOSHI_MODEL = "gemini-3.8-flash,gemini-3.7-flash"
 
 # 秘密の値は次のコマンドで登録する（ここには書かない）
 #   npx wrangler secret put GEMINI_API_KEY

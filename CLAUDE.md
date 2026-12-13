@@ -26,8 +26,10 @@
     - フォームの「受付担当者」「対応結果」「受け入れ不可理由」「新規担当者」は職員が決めるので、受付票には無い。受け入れできるかはAIに約束させない
   - 初めての方だけ契約（介護保険／障害／なし／わからない）を聞き、契約がない方には保険外（全額自己負担）を伝えて受付票に「保険外の説明済み」と残す
   - 受付票が1枚もできないまま会話が終わったら（9分の上限で切れた、途中で接続が切れた、など）、会話の文字起こし（`kaiwa`）から受付票を作る（`kaiwaKaraSeiri`）。相手の話が10文字（`SEIRI_SAITEI_MOJI`）より少なければ作らない。Worker の `/seiri` に文字起こし・`TOOLS`・今日の日付・指示文（参考）を送り、文字のモデルに同じ道具を呼ばせる。できた受付票は `mikakunin: true` を付けて残し、「会話から作成・未確認」と出す（LINE用の文章の見出しにも付く）。1枚でもできていれば作らない（通話のあとで整理する他の作品を見て足した）
+  - 「聞くだけ」版（画面上の切り替え。localStorage キー `koe-mode` が `kiku`）：職員がふだんどおり電話に出て、電話をスピーカーにし、別の機械でこのページを開いて録音する。AIは何も話さない（Gemini Live は使わない）。MediaRecorder で録音し（Chrome は webm/opus、iPhone は mp4、32kbps）、`KIKITORI_MAX_MINUTES`（15分）で自動で終わる。終わったら Worker の `/mojiokoshi` に録音をそのまま送って文字にし（話し手は「職員」「相手」）、会話欄に出してから `/seiri`（`mode: "kikitori"`）で受付票にする。受付票は `mikakunin: "kikitori"` を付けて残し、「電話の聞き取りから作成・要確認」と青い枠で出す。エコー消しは切る（スピーカーの声を拾うため）。音が入っているかは棒（`#meter`）で見せる
 - `worker/src/index.js` … Cloudflare Worker
   - `POST /session` で Gemini の一時キー（v1alpha の auth_tokens、1回だけ・10分まで）を作って返す。モデル名と声もここから渡す
+  - `POST /mojiokoshi` で聞くだけ版の録音を文字にする。録音は Worker の中で読まずに（無料プランは計算時間が短いため）`FixedLengthStream` で Gemini の Files API にそのまま流し、generateContent（JSON で `{kaiwa:[{who,text}]}`）で文字にして、終わったらファイルを消す。20MB まで。モデルは `MOJIOKOSHI_MODEL`（なければ `SEIRI_MODEL`）
   - `POST /seiri` で文字起こしから受付票を作る（generateContent、道具を必ず呼ばせる `mode: "ANY"`。書くことがなければ `kiroku_nashi`）。モデルは `SEIRI_MODEL`（カンマ区切りで、だめなら次を試す）。文字起こしは2万文字まで
 - `worker/wrangler.toml` … 送信元の制限、モデル、声（声はページの「設定」で選んだものが優先。localStorage キー `koe-voice`、空ならWorkerの VOICE）、受付票を作り直すモデル（`SEIRI_MODEL`）
 
@@ -48,4 +50,4 @@
 ## 点検
 - `node --check worker/src/index.js`（ESM なので .mjs にコピーして）
 - 画面はスマホ幅（390px 前後）で崩れないか見る
-- 動作確認用に `window.__koe.onMessage(...)` で Gemini からのメッセージをまねて流せる。`window.__koe.kaiwaKaraSeiri([{who:"me",text:"…"}, …])` で会話からの受付票づくりを試せる
+- 動作確認用に `window.__koe.onMessage(...)` で Gemini からのメッセージをまねて流せる。`window.__koe.kaiwaKaraSeiri([{who:"me",text:"…"}, …])` で会話からの受付票づくりを試せる。聞くだけ版は、Chromium を `--use-fake-device-for-media-stream` で起動し、`/mojiokoshi`・`/seiri` の返事をまねると流れを試せる
