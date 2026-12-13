@@ -75,13 +75,19 @@ const NASHI = {
   parameters: { type: "OBJECT", properties: { riyuu: { type: "STRING", description: "書けなかった理由を短く" } } },
 };
 
-// mode：「kikitori」＝職員が電話に出た会話を聞き取ったもの。それ以外＝AIの受付が途中で切れたもの
+// mode：「kikitori」＝職員が電話に出た会話（スピーカーで相手の声も入っている）
+//       「jibun」＝職員が電話に出たときの、職員の声だけ（言い返した内容から書く）
+//       それ以外＝AIの受付が途中で切れたもの
 function seiriShiji(today, shiji, mode) {
   const hajime = mode === "kikitori"
     ? `事業所の職員が電話を受けた会話を録音して、文字にしました。話し手は「職員」と「相手」です（声で分けたので、ときどき入れ替わっていることがある）。会話の文字起こしを読んで、受付票を書いてください。`
+    : mode === "jibun"
+    ? `事業所の職員が電話を受けたときの、職員の声だけを録音して文字にしました。相手の声はほとんど入っていません。職員は、相手の答えを声に出して言い返したり、最後にまとめて読み上げたりしています。職員が言い返した内容を、相手の答えとして受付票を書いてください。`
     : `声の受付係（AI）と電話の相手の会話が、受付票を書く前に途中で終わってしまいました。会話の文字起こしを読んで、受付票を書いてください。`;
   const kakunin = mode === "kikitori"
     ? `- 職員が言い返して確かめたことは、確かめたほうを使う。職員が答えたこと（料金・決まりなど）は受付票の項目ではないので、要るときだけ memo に短く書く。分からないところ・聞き取れなかったところは memo に短く書く。`
+    : mode === "jibun"
+    ? `- 職員が質問しただけで、答えを言い返していない項目は、推測で埋めずに空にする。そのような項目は memo に短く書く（例：帰りの迎えの時間は言い返しがなく不明）。最後のまとめの読み上げがあれば、それをいちばん信じる。職員が答えたこと（料金・決まりなど）は、要るときだけ memo に短く書く。`
     : `- 受付係はまだ最後の読み上げ（確認）をしていない。分からないところ・確かめられていないところは memo に短く書く（例：電話番号は聞きとれず、日にちの確認前に切れた）。`;
   return `あなたは、訪問介護の事業所の受付票を書く係です。
 ${hajime}
@@ -113,7 +119,7 @@ async function seiri(request, env, cors) {
   }
   const today = typeof data.today === "string" ? data.today.slice(0, 40) : "";
   const shiji = typeof data.shiji === "string" ? data.shiji.slice(0, SEIRI_MAX_SHIJI) : "";
-  const mode = data.mode === "kikitori" ? "kikitori" : "";
+  const mode = ["kikitori", "jibun"].includes(data.mode) ? data.mode : "";
 
   const body = {
     systemInstruction: { parts: [{ text: seiriShiji(today, shiji, mode) }] },
@@ -140,11 +146,18 @@ async function seiri(request, env, cors) {
 // 録音は Worker の中で中身を読まずに、そのまま Gemini のファイル置き場（Files API）へ流す
 // （Worker の計算時間を使わないため）。文字にしたら、すぐ消す。
 const ROKUON_MAX_BYTES = 20 * 1024 * 1024; // 録音の大きさの上限（15分なら数MB）
-const MOJIOKOSHI_SHIJI = `訪問介護の事業所で、職員が電話を受けている録音です。電話はスピーカーにしてあり、電話の相手の声と、職員の声の両方が入っています。
+// hoshiki：「jibun」＝職員の声だけ（電話を耳に当てて話している）。それ以外＝スピーカーで両方の声
+const mojiokoshiShiji = (hoshiki) => `訪問介護の事業所で、職員が電話を受けている録音です。${hoshiki === "jibun"
+  ? `職員は電話を耳に当てて話しているので、入っているのはほとんど職員の声だけです。電話の相手の声は入っていないか、とても小さいです。
+
+- 職員の言葉を、聞こえたとおりに、はじめから終わりまで文字にする。要約しない。言いよどみ（えー、あのー）は省いてよい。
+- 職員の言葉は who を「職員」にする。相手の声がかすかに聞こえて、はっきり聞き取れたところだけ「相手」として入れてよい。聞き取れない相手の声は書かない。
+- 職員が言い返した名前・日にち・時間・病院の名前・住所・電話番号は、とくに正確に書く。`
+  : `電話はスピーカーにしてあり、電話の相手の声と、職員の声の両方が入っています。
 
 - 聞こえたとおりに、はじめから終わりまで文字にする。要約しない。言いよどみ（えー、あのー）は省いてよい。
 - 話し手を「職員」と「相手」に分ける。職員は事業所の名前を名乗ったり、用件を聞いたり、言い返して確かめたりする側。相手は電話をかけてきた人（利用者、家族、ケアマネ、病院など）。
-- 話し手が変わるごとに1つに分ける。
+- 話し手が変わるごとに1つに分ける。`}
 - 人の名前は全角カタカナで書く。数字（日にち、時間、電話番号）は数字で書く。
 - 聞き取れないところは「（聞き取れず）」と書く。推測で言葉を足さない。
 - 会話がなければ、kaiwa は空にする。`;
@@ -154,6 +167,7 @@ async function filesFetch(env, url, init = {}) {
 }
 
 async function mojiokoshi(request, env, cors) {
+  const hoshiki = new URL(request.url).searchParams.get("hoshiki") === "jibun" ? "jibun" : "";
   const mimeType = (request.headers.get("Content-Type") || "").split(";")[0].trim();
   const len = Number(request.headers.get("Content-Length") || 0);
   if (!/^audio\/[a-z0-9.+-]+$/.test(mimeType) || !request.body) {
@@ -207,7 +221,7 @@ async function mojiokoshi(request, env, cors) {
 
     // 4. 文字にする（話し手つきの一覧で返させる）
     const body = {
-      systemInstruction: { parts: [{ text: MOJIOKOSHI_SHIJI }] },
+      systemInstruction: { parts: [{ text: mojiokoshiShiji(hoshiki) }] },
       contents: [{
         role: "user",
         parts: [
