@@ -1,0 +1,3 @@
+# 手元で試すとき（npx wrangler dev）用。.dev.vars という名前でコピーして使う
+GEMINI_API_KEY=ここにGoogle AI Studioのキー
+AIKOTOBA=すきな合言葉

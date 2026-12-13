@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>声で受付</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f6f1e7;
+    --paper: #fffdf8;
+    --ink: #2b2620;
+    --sub: #6b6257;
+    --line: #e2d9c9;
+    --accent: #c4512b;
+    --accent-dark: #9e3d1e;
+    --ok: #2f7a4f;
+    --me: #e8f0e9;
+    --ai: #fff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "BIZ UDPGothic", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 19px;
+    line-height: 1.7;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 80px; }
+  h1 { font-size: 30px; margin: 4px 0 0; letter-spacing: .05em; }
+  .lead { color: var(--sub); margin: 2px 0 16px; font-size: 16px; }
+  .notice {
+    background: #fff4d6; border: 1px solid #ecd48c; border-radius: 10px;
+    padding: 10px 14px; font-size: 15px; margin-bottom: 18px;
+  }
+
+  .talk { text-align: center; margin: 10px 0 6px; }
+  #btn {
+    width: 190px; height: 190px; border-radius: 50%;
+    border: none; cursor: pointer;
+    background: var(--accent); color: #fff;
+    font-family: inherit; font-size: 26px; font-weight: 700; line-height: 1.3;
+    box-shadow: 0 6px 0 var(--accent-dark), 0 10px 24px rgba(0,0,0,.15);
+    transition: transform .08s, box-shadow .08s, background .2s;
+  }
+  #btn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--accent-dark); }
+  #btn.on { background: #4a4540; box-shadow: 0 6px 0 #2b2620, 0 10px 24px rgba(0,0,0,.15); }
+  #btn:disabled { opacity: .6; cursor: wait; }
+  #btn .ico { display: block; font-size: 44px; margin-bottom: 2px; }
+  #status { margin-top: 14px; font-size: 20px; font-weight: 700; min-height: 1.7em; }
+  #status.listen { color: var(--ok); }
+  #status.speak { color: var(--accent); }
+  #timer { color: var(--sub); font-size: 15px; min-height: 1.5em; }
+
+  h2 { font-size: 21px; margin: 28px 0 10px; border-bottom: 2px solid var(--line); padding-bottom: 4px; }
+
+  #log { display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 88%; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); white-space: pre-wrap; }
+  .msg.ai { background: var(--ai); align-self: flex-start; border-top-left-radius: 4px; }
+  .msg.me { background: var(--me); align-self: flex-end; border-top-right-radius: 4px; }
+  .msg .who { display: block; font-size: 13px; color: var(--sub); }
+  .msg.pending { color: var(--sub); }
+  .empty { color: var(--sub); font-size: 16px; }
+
+  .card {
+    background: var(--paper); border: 2px solid var(--ok); border-radius: 12px;
+    padding: 14px 16px; margin-bottom: 14px;
+  }
+  .card h3 { margin: 0 0 8px; font-size: 20px; color: var(--ok); }
+  .card dl { margin: 0; display: grid; grid-template-columns: 4.8em 1fr; gap: 4px 10px; }
+  .card dt { color: var(--sub); }
+  .card dd { margin: 0; font-weight: 700; }
+  .card .btns { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .card button, .small-btn {
+    font-family: inherit; font-size: 17px; padding: 8px 16px; border-radius: 8px;
+    border: 1px solid var(--line); background: #fff; cursor: pointer;
+  }
+  .card button.main { background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 700; }
+
+  .err { color: #b3261e; font-weight: 700; }
+  details { margin-top: 30px; color: var(--sub); font-size: 16px; }
+  details input {
+    font-family: inherit; font-size: 18px; padding: 8px 10px; width: 100%;
+    border: 1px solid var(--line); border-radius: 8px; margin: 6px 0;
+  }
+  .hint { font-size: 16px; color: var(--sub); background: #fff; border-radius: 10px; padding: 10px 14px; border: 1px dashed var(--line); }
+</style>
+</head>
+<body>
+<main>
+  <h1>声で受付</h1>
+  <p class="lead">ボタンを押して、予約の内容を話してください。AIが聞き取って受付票にします。</p>
+
+  <div class="notice">試作中です。本物の利用者さんのお名前や情報は話さないでください（架空の名前で試してください）。話した声はGoogleのGeminiに送られ、無料枠ではサービス改善に使われることがあります。</div>
+
+  <div class="talk">
+    <button id="btn" type="button"><span class="ico">🎙️</span>話しはじめる</button>
+    <div id="status">　</div>
+    <div id="timer"></div>
+  </div>
+
+  <h2>受付票</h2>
+  <div id="cards"><p class="empty">まだありません。内容を確認すると、ここに出てきます。</p></div>
+
+  <h2>会話</h2>
+  <div id="log"><p class="empty hint">たとえば「母の山田花子の予約です。来週の火曜日、朝10時に、みどり病院の整形外科です。付き添いをお願いしたいです」のように話してみてください。</p></div>
+
+  <details id="settings">
+    <summary>設定</summary>
+    <label>合言葉
+      <input id="aikotoba" type="password" autocomplete="off" placeholder="Workerに登録した合言葉">
+    </label>
+    <button class="small-btn" id="saveAikotoba" type="button">保存</button>
+  </details>
+</main>
+
+<script type="module">
+import { GoogleGenAI, Modality } from "https://cdn.jsdelivr.net/npm/@google/genai@3.9.0/+esm";
+
+// ===== ここだけ書き換える =====
+// Cloudflare Worker を公開したアドレス（末尾に /session）
+const WORKER_URL = "https://koe-de-uketsuke.okc-kamisato.workers.dev/session";
+// 1回の会話の長さの上限（分）。使いすぎ防止
+const MAX_MINUTES = 5;
+// ==============================
+
+// ---- 受付票に書き込む道具（AIが呼ぶ）----
+const TOOL = {
+  functionDeclarations: [{
+    name: "uketsuke_kiroku",
+    description: "通院などの予約内容を受付票に書き込む。内容を読み上げて、相手が「はい」と確認してから呼ぶ。予約が複数あれば1件ずつ呼ぶ。",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        riyousha_mei: { type: "STRING", description: "予約する利用者の名前" },
+        yoyaku_bi: { type: "STRING", description: "予約の日付。YYYY-MM-DD 形式" },
+        yoyaku_jikan: { type: "STRING", description: "予約の時刻。HH:MM 形式（24時間）。分からなければ空" },
+        byouin: { type: "STRING", description: "病院・クリニックなど行き先の名前" },
+        shinryouka: { type: "STRING", description: "診療科（内科、整形外科など）。分からなければ空" },
+        youken: { type: "STRING", description: "用件（定期受診、検査、透析など）" },
+        tsukisoi: { type: "STRING", description: "ヘルパーの付き添いが要るか。「必要」「不要」「わからない」のどれか" },
+        sougei: { type: "STRING", description: "送迎（乗降介助など）が要るか。「必要」「不要」「わからない」のどれか" },
+        renraku_sha: { type: "STRING", description: "連絡してきた人の名前と続柄（本人、長女、ケアマネなど）" },
+        memo: { type: "STRING", description: "その他、伝えておくこと" },
+      },
+      required: ["riyousha_mei", "yoyaku_bi", "byouin"],
+    },
+  }],
+};
+
+// ---- 受付係への指示 ----
+function todayJST() {
+  const d = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, day = d.getUTCDate();
+  const w = "日月火水木金土"[d.getUTCDay()];
+  return { label: `${y}年${m}月${day}日（${w}曜日）`, iso: `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}` };
+}
+function makeInstructions() {
+  const t = todayJST();
+  return `あなたは、訪問介護事業所の「予約受付係」です。利用者の家族やスタッフから、通院などの予約の連絡を電話のように声で受け付けます。
+
+# 今日の日付
+今日は ${t.label}（${t.iso}）です。「来週の火曜」「あさって」などは、この日付をもとに実際の日付に直してください。
+
+# 話し方
+- 必ず日本語で話す。ゆっくり、やさしく、短く話す。相手は高齢の方のこともある。
+- 一度に聞くのは一つだけ。
+- 専門用語やカタカナ語は使わない。
+- 医療の相談や判断はしない。聞かれたら「担当の者からお返事します」と伝える。
+
+# 聞き取ること
+1. どなたの予約か（利用者の名前）
+2. 日にちと時間
+3. 病院の名前と、分かれば診療科
+4. 用件（定期受診、検査など）
+5. ヘルパーの付き添いが要るか、送迎が要るか
+6. 連絡してくださった方のお名前と続柄
+相手が分からないことは無理に聞かず、空のままでかまいません。
+
+# 流れ
+- 会話が始まったら、まず「はい、予約受付です。どなたの、どちらの病院のご予約ですか？」とあいさつする。
+- 聞き取れたら、日付は「12月20日の土曜日」のように曜日をつけて、内容をまとめて読み上げ、「これでよろしいですか？」と確認する。
+- 相手が「はい」と言ったら uketsuke_kiroku を呼んで書き込む。そのあと「受け付けました。ほかにご予約はありますか？」と聞く。
+- 予約がもうなければ「ありがとうございました。担当の者に伝えます」と言って終わる。`;
+}
+
+const $ = (id) => document.getElementById(id);
+const btn = $("btn"), statusEl = $("status"), timerEl = $("timer");
+const logEl = $("log"), cardsEl = $("cards");
+
+let session = null, connecting = false;
+let micStream = null, micCtx = null, micNode = null, outCtx = null;
+let nextPlayTime = 0; const playing = new Set();
+let curMe = null, curAi = null;
+let timerId = null, startedAt = 0, cardCount = 0;
+
+// ---- 合言葉（この端末だけに保存）----
+function loadAikotoba() { try { return localStorage.getItem("koe-aikotoba") || ""; } catch { return ""; } }
+function saveAikotoba(v) { try { localStorage.setItem("koe-aikotoba", v); } catch {} }
+$("aikotoba").value = loadAikotoba();
+$("saveAikotoba").onclick = () => { saveAikotoba($("aikotoba").value.trim()); setStatus("合言葉を保存しました"); };
+
+function setStatus(text, cls = "") { statusEl.textContent = text || "　"; statusEl.className = cls; }
+
+// ---- 会話の吹き出し ----
+function clearEmpty(el) { const e = el.querySelector(".empty"); if (e) e.remove(); }
+function newBubble(who) {
+  clearEmpty(logEl);
+  const b = document.createElement("div");
+  b.className = "msg " + who;
+  b.innerHTML = `<span class="who">${who === "me" ? "あなた" : "受付"}</span><span class="t"></span>`;
+  logEl.appendChild(b);
+  return b;
+}
+function addText(b, text) {
+  b.querySelector(".t").textContent += text;
+  b.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+// ---- 受付票 ----
+function wareki(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  if (!m) return iso || "";
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return `${+m[1]}年${+m[2]}月${+m[3]}日（${"日月火水木金土"[d.getUTCDay()]}）`;
+}
+function cardText(a) {
+  return [
+    "【予約受付】",
+    `利用者：${a.riyousha_mei || ""}`,
+    `日時：${wareki(a.yoyaku_bi)} ${a.yoyaku_jikan || ""}`.trim(),
+    `病院：${[a.byouin, a.shinryouka].filter(Boolean).join(" ")}`,
+    `用件：${a.youken || ""}`,
+    `付き添い：${a.tsukisoi || "わからない"}／送迎：${a.sougei || "わからない"}`,
+    `連絡者：${a.renraku_sha || ""}`,
+    a.memo ? `メモ：${a.memo}` : "",
+  ].filter(Boolean).join("\n");
+}
+async function copyText(text, button) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand("copy"); ta.remove();
+  }
+  const old = button.textContent; button.textContent = "コピーしました"; setTimeout(() => (button.textContent = old), 1500);
+}
+function addCard(a) {
+  clearEmpty(cardsEl);
+  cardCount++;
+  const rows = [
+    ["利用者", a.riyousha_mei], ["日にち", wareki(a.yoyaku_bi)], ["時間", a.yoyaku_jikan],
+    ["病院", a.byouin], ["診療科", a.shinryouka], ["用件", a.youken],
+    ["付き添い", a.tsukisoi], ["送迎", a.sougei], ["連絡者", a.renraku_sha], ["メモ", a.memo],
+  ];
+  const card = document.createElement("div");
+  card.className = "card";
+  const h = document.createElement("h3"); h.textContent = `✅ 受付 ${cardCount}`; card.appendChild(h);
+  const dl = document.createElement("dl");
+  for (const [k, v] of rows) {
+    const dt = document.createElement("dt"); dt.textContent = k;
+    const dd = document.createElement("dd"); dd.textContent = v || "—";
+    dl.append(dt, dd);
+  }
+  card.appendChild(dl);
+  const btns = document.createElement("div"); btns.className = "btns";
+  const c1 = document.createElement("button"); c1.className = "main"; c1.textContent = "LINE用にコピー";
+  c1.onclick = () => copyText(cardText(a), c1);
+  const c2 = document.createElement("button"); c2.textContent = "データでコピー";
+  c2.onclick = () => copyText(JSON.stringify(a, null, 2), c2);
+  btns.append(c1, c2); card.appendChild(btns);
+  cardsEl.prepend(card);
+}
+
+// ---- 声の再生（Geminiの声：16bit PCM）----
+function playPcm(b64, mimeType) {
+  const rate = +((/rate=(\d+)/.exec(mimeType || "") || [])[1] || 24000);
+  const bin = atob(b64);
+  const n = bin.length >> 1;
+  const buf = outCtx.createBuffer(1, n, rate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) {
+    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    if (v >= 32768) v -= 65536;
+    ch[i] = v / 32768;
+  }
+  const src = outCtx.createBufferSource();
+  src.buffer = buf;
+  src.connect(outCtx.destination);
+  const t = Math.max(nextPlayTime, outCtx.currentTime + 0.05);
+  src.start(t);
+  nextPlayTime = t + buf.duration;
+  playing.add(src);
+  src.onended = () => playing.delete(src);
+}
+function stopPlayback() {
+  playing.forEach((s) => { try { s.stop(); } catch {} });
+  playing.clear();
+  nextPlayTime = 0;
+}
+
+// ---- マイク（16bit PCM にして少しずつ送る）----
+const WORKLET = `class Rec extends AudioWorkletProcessor {
+  process(inputs) { const c = inputs[0] && inputs[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; }
+}
+registerProcessor("rec", Rec);`;
+
+function toBase64(int16) {
+  const u8 = new Uint8Array(int16.buffer);
+  let s = "";
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+async function startMic() {
+  const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+  await micCtx.audioWorklet.addModule(url);
+  URL.revokeObjectURL(url);
+  const source = micCtx.createMediaStreamSource(micStream);
+  micNode = new AudioWorkletNode(micCtx, "rec");
+  const mute = micCtx.createGain(); mute.gain.value = 0;
+  source.connect(micNode); micNode.connect(mute); mute.connect(micCtx.destination);
+
+  const rate = micCtx.sampleRate;
+  const chunk = Math.round(rate * 0.1); // 0.1秒ずつ送る
+  let pending = [], count = 0;
+  micNode.port.onmessage = (e) => {
+    if (!session) return;
+    pending.push(e.data); count += e.data.length;
+    if (count < chunk) return;
+    const pcm = new Int16Array(count);
+    let o = 0;
+    for (const f of pending) for (let i = 0; i < f.length; i++) {
+      const v = Math.max(-1, Math.min(1, f[i]));
+      pcm[o++] = v < 0 ? v * 0x8000 : v * 0x7fff;
+    }
+    pending = []; count = 0;
+    session.sendRealtimeInput({ audio: { data: toBase64(pcm), mimeType: `audio/pcm;rate=${rate}` } });
+  };
+}
+
+// ---- Geminiからのお知らせ ----
+function onMessage(msg) {
+  const sc = msg.serverContent;
+  if (sc) {
+    if (sc.interrupted) { stopPlayback(); curAi = null; }
+    if (sc.inputTranscription?.text) {
+      if (!curMe) curMe = newBubble("me");
+      addText(curMe, sc.inputTranscription.text);
+      setStatus("聞いています…", "listen");
+    }
+    for (const part of sc.modelTurn?.parts || []) {
+      if (part.inlineData?.data) {
+        playPcm(part.inlineData.data, part.inlineData.mimeType);
+        curMe = null;
+        setStatus("受付が話しています", "speak");
+      }
+    }
+    if (sc.outputTranscription?.text) {
+      curMe = null;
+      if (!curAi) curAi = newBubble("ai");
+      addText(curAi, sc.outputTranscription.text);
+    }
+    if (sc.turnComplete) { curAi = null; setStatus("どうぞ、お話しください", "listen"); }
+  }
+  if (msg.toolCall?.functionCalls) {
+    const functionResponses = msg.toolCall.functionCalls.map((fc) => {
+      let result = "その道具はありません";
+      if (fc.name === "uketsuke_kiroku") {
+        addCard(fc.args || {});
+        result = "受付票に書き込みました";
+      }
+      return { id: fc.id, name: fc.name, response: { result } };
+    });
+    curMe = null; curAi = null;
+    session?.sendToolResponse({ functionResponses });
+  }
+}
+
+// ---- 開始・終了 ----
+async function getKey() {
+  const headers = { "Content-Type": "application/json" };
+  const ak = loadAikotoba(); if (ak) headers["X-Aikotoba"] = ak;
+  const r = await fetch(WORKER_URL, { method: "POST", headers, body: "{}" });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401) { $("settings").open = true; throw new Error("合言葉を「設定」に入れてください"); }
+  if (!r.ok) throw new Error((data.error || "鍵をもらえませんでした") + (data.detail ? `（${data.detail}）` : ""));
+  return data;
+}
+
+async function start() {
+  btn.disabled = true; connecting = true;
+  setStatus("つないでいます…");
+  // 音の準備はボタンを押した直後に（スマホの決まり）
+  outCtx = new AudioContext({ sampleRate: 24000 });
+  micCtx = new AudioContext();
+  outCtx.resume(); micCtx.resume();
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const { token, model, voice } = await getKey();
+    const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: "v1alpha" } });
+    const s = await ai.live.connect({
+      model,
+      config: {
+        responseModalities: [Modality.AUDIO],
+        systemInstruction: makeInstructions(),
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        tools: [TOOL],
+      },
+      callbacks: {
+        onmessage: onMessage,
+        onerror: (e) => { console.error(e); setStatus("エラーが起きました", "err"); },
+        onclose: (e) => {
+          const why = e?.reason ? `（${e.reason}）` : "";
+          if (session) stop("接続が切れました" + why);
+          else if (connecting) setStatus("つながりませんでした" + why, "err");
+        },
+      },
+    });
+    session = s;
+    await startMic();
+    session.sendRealtimeInput({ text: "（電話がつながりました。あいさつから始めてください）" });
+
+    btn.innerHTML = '<span class="ico">⏹️</span>おわる';
+    btn.classList.add("on");
+    startedAt = Date.now();
+    timerId = setInterval(tick, 1000); tick();
+  } catch (err) {
+    console.error(err);
+    const msg = err.name === "NotAllowedError" ? "マイクを許可してください" : (err.message || "つながりませんでした");
+    stop();
+    setStatus(msg, "err");
+  } finally {
+    btn.disabled = false; connecting = false;
+  }
+}
+
+function tick() {
+  const sec = Math.floor((Date.now() - startedAt) / 1000);
+  timerEl.textContent = `話した時間 ${Math.floor(sec / 60)}分${String(sec % 60).padStart(2, "0")}秒（${MAX_MINUTES}分で自動で終わります）`;
+  if (sec >= MAX_MINUTES * 60) stop("時間になったので終わりました");
+}
+
+function stop(message) {
+  clearInterval(timerId); timerId = null;
+  const s = session; session = null;
+  try { s && s.close(); } catch {}
+  try { micNode && micNode.disconnect(); } catch {}
+  micStream && micStream.getTracks().forEach((t) => t.stop());
+  stopPlayback();
+  try { micCtx && micCtx.close(); } catch {}
+  try { outCtx && outCtx.close(); } catch {}
+  micStream = micNode = micCtx = outCtx = null;
+  curMe = curAi = null;
+  btn.innerHTML = '<span class="ico">🎙️</span>話しはじめる';
+  btn.classList.remove("on");
+  timerEl.textContent = "";
+  setStatus(message || "終わりました");
+}
+
+btn.onclick = () => (session ? stop() : (connecting ? null : start()));
+
+// 動作確認用（開発者ツールから使える）
+window.__koe = { onMessage, addCard, cardText, setStatus };
+</script>
+</body>
+</html>
