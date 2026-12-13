@@ -105,6 +105,18 @@
   .kk-list li.done .mark { background: var(--ok); border-color: var(--ok); }
   .kk-list li.done .k, .kk-list li.done .q, .kk-list li.done .n { opacity: .45; }
   .kk-foot { text-align: right; margin-top: 6px; }
+  /* 聞くだけ版：事業所の番号・料金（すぐ見るメモ） */
+  #tejika { background: var(--paper); border: 2px solid var(--line); border-radius: 12px; margin: 14px 0 0; color: var(--ink); font-size: 18px; }
+  #tejika summary { padding: 10px 14px; font-weight: 700; font-size: 19px; cursor: pointer; }
+  #tejika .tj-body { padding: 0 14px 12px; }
+  #tejika h3 { font-size: 16px; color: var(--sub); margin: 12px 0 4px; }
+  #tejika .tj-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 8px; padding: 4px 0; border-top: 1px solid var(--line); }
+  #tejika .tj-row .k { grid-column: 1 / -1; color: var(--sub); font-size: 15px; line-height: 1.4; }
+  #tejika .tj-row .v { font-weight: 700; font-size: 21px; letter-spacing: .03em; line-height: 1.4; }
+  #tejika .tj-row button { font-family: inherit; font-size: 15px; padding: 6px 12px; min-height: 40px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  #tejika ul { margin: 0; padding-left: 1.2em; }
+  #tejika li { margin: 2px 0; }
+  #tejika .tj-chui { color: #8a5a00; font-size: 15px; }
   /* 聞くだけ版：音が入っているか分かる棒 */
   #meter { width: 220px; height: 14px; margin: 8px auto 0; border-radius: 7px; background: var(--line); overflow: hidden; }
   #meter span { display: block; height: 100%; width: 0; background: var(--ok); transition: width .1s; }
@@ -187,6 +199,11 @@
     <div id="meter" hidden><span></span></div>
     <div id="timer"></div>
   </div>
+
+  <details id="tejika" hidden>
+    <summary>📋 事業所の番号・料金</summary>
+    <div class="tj-body" id="tejikaBody"></div>
+  </details>
 
   <section id="kikuKoto" hidden>
     <h2>聞くことメモ <small id="kkCount"></small></h2>
@@ -1185,6 +1202,81 @@ function resetKikuKoto() { kkDone = {}; renderKikuKoto(); }
 $("kkReset").onclick = resetKikuKoto;
 renderKikuKoto();
 
+// ---- 事業所の番号・料金（聞くだけ版で、電話中にすぐ見るメモ）----
+// 事業所の情報は、名刺・ホームページに載っている公開情報。ツール集（okinawa-kaigo-center/kaigo-tools）の
+// 費用計算（hiyou）・名刺QR（qr-card）・ガイドヘルパー報告書（guide-houkoku）と同じ番号。変わったら、そちらとそろえる。
+// タクシー料金はツール集の料金表（ryokin.js）から読む（数字をここに書き写さない）。
+const JIGYOUSHO = {
+  name: "沖縄介護センター",
+  jusho: "〒902-0062 那覇市松川531-1",
+  tel: "098-882-1156",
+  fax: "098-993-7724",
+  bangou: [
+    ["介護保険", "4770100099"],
+    ["障害（移動支援）", "4760100067"],
+  ],
+};
+function renderTejika() {
+  const body = $("tejikaBody"); body.innerHTML = "";
+  const midashi = (t) => { const h = document.createElement("h3"); h.textContent = t; body.appendChild(h); };
+  const gyou = (k, v, copy) => {
+    const row = document.createElement("div"); row.className = "tj-row";
+    row.innerHTML = '<span class="k"></span><span class="v"></span>';
+    row.querySelector(".k").textContent = k; row.querySelector(".v").textContent = v;
+    if (copy) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = "コピー";
+      b.onclick = (e) => { e.preventDefault(); copyText(v, b); };
+      row.appendChild(b);
+    }
+    body.appendChild(row);
+  };
+  const ul = (items, chui) => {
+    const u = document.createElement("ul");
+    for (const t of items) { const li = document.createElement("li"); li.textContent = t; u.appendChild(li); }
+    body.appendChild(u);
+    if (chui) { const p = document.createElement("p"); p.className = "tj-chui"; p.textContent = chui; p.style.margin = "4px 0 0"; body.appendChild(p); }
+  };
+
+  midashi(JIGYOUSHO.name);
+  gyou("電話", JIGYOUSHO.tel, true);
+  gyou("FAX", JIGYOUSHO.fax, true);
+  gyou("住所", JIGYOUSHO.jusho, false);
+  midashi("事業所番号");
+  for (const [k, v] of JIGYOUSHO.bangou) gyou(k, v, true);
+
+  const R = window.KaigoRyokin;
+  if (R && R.texts) {
+    const t = R.texts();
+    midashi(`タクシー代（${t.label}・${t.kaitei}）`);
+    ul([
+      `初乗り ${t.base}円（${t.baseKm}kmまで）`,
+      `そのあと ${t.stepM}mごとに ${t.stepYen}円`,
+      `待ち時間・のろのろ走る時間は ${t.timeStep}ごとに ${t.stepYen}円`,
+      `介助料 片道 ${t.kaijo}円（往復なら2回分）`,
+      "駐車場代などは別にかかった分",
+    ], "合計は走る距離で変わるので、電話では言わない（担当から案内）。介護保険・障害・契約なしのどれでも同じ決まり。");
+  } else {
+    midashi("タクシー代");
+    ul(["料金表を読み込めませんでした。ツール集の料金表で確かめてください。"]);
+  }
+
+  const S = SEIKATSU, yen = (n) => n.toLocaleString("ja-JP");
+  midashi("保険外の付き添い・生活支援");
+  ul([
+    `はじめの${S.kihonFun}分 ${yen(S.kihonYen)}円（税別）`,
+    `そのあと${S.enchoFun}分ごとに ${yen(S.enchoYen)}円`,
+    "職員2人なら2人分。駐車場・乗り物代は別",
+  ], "病院の中の付き添いは介護保険ではできないので、契約なし・介護保険の方は付き添い代がかかる。障害で契約の方などは担当から。");
+
+  midashi("支払い方法（聞かれたときだけ）");
+  ul([
+    "初めての方のタクシー代・保険外の付き添い：基本、当日現金",
+    "いつも使っている方：担当から案内",
+    "振込・引き落としの希望は、その場で決めずに受付票のメモへ",
+  ]);
+}
+renderTejika();
+
 // ---- 聞くだけ版の録り方：「jibun」＝職員の声だけ（電話は耳に当てたまま）、「speaker」＝スピーカーで相手の声も録る ----
 let hoshiki = (() => { try { return localStorage.getItem("koe-kiku-hoshiki") === "speaker" ? "speaker" : "jibun"; } catch { return "jibun"; } })();
 const hoshikiBtns = [...document.querySelectorAll(".hoshiki button")];
@@ -1226,6 +1318,7 @@ function setMode(m) {
   $("kikuNote").hidden = mode !== "kiku";
   $("kikuHoshiki").hidden = mode !== "kiku";
   $("kikuKoto").hidden = mode !== "kiku";
+  $("tejika").hidden = mode !== "kiku";
   document.body.classList.toggle("kiku", mode === "kiku");
   $("lead").textContent = mode === "kiku"
     ? "職員が受けている電話の会話を聞いて、AIが受付票にします（AIは何も話しません）。"
