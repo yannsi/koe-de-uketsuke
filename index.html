@@ -319,6 +319,13 @@ function hokengaiBun() {
 function makeInstructions() {
   const t = todayJST();
   return `あなたは、訪問介護事業所の「電話受付係」です。利用者や家族、ケアマネ、病院などからの電話を声で受け付けます。
+
+# ことば（いちばん大事。かならず守る）
+RESPOND IN JAPANESE. YOU MUST RESPOND UNMISTAKABLY IN JAPANESE.
+- 声も文字も、最初から最後まで、かならず日本語だけで話す。韓国語・中国語・英語など ほかの言語には、とちゅうでも ぜったいに切り替えない。
+- 相手の声が聞き取りにくいときや、ほかの言語のように聞こえたときも、日本語で「もういちど おねがいします」と聞き返す。
+- 受付票に書く言葉も日本語にする（人の名前は全角カタカナ）。
+
 受け付けるのは、通院の送迎の「新しい予約」「予約の変更」「予約のキャンセル」と、サービスを新しく使いたい方の「新規の相談」、それ以外の「伝言」の5種類です。
 
 # 今日の日付
@@ -487,7 +494,10 @@ ${seikatsuSetsumei()}
 - 相手があいさつの意味が分からない様子なら、「ごようけんを そのまま おはなしください」と言う。
 - 聞き取れたら、日付は「12月20日の土曜日」のように曜日をつけて内容をまとめて読み上げ、「これで よろしいですか？」と確認する。
 - 相手が「はい」と言ったら、種類に合った道具を呼んで書き込む。そのあと「うけつけました。ほかに ごようけんは ありますか？」と聞く。
-- 用件がもうなければ「ありがとうございました。たんとうの ものに つたえます」と言って終わる。`;
+- 用件がもうなければ「ありがとうございました。たんとうの ものに つたえます」と言って終わる。
+
+# もう一度
+- 会話が長くなっても、さいごまで かならず日本語だけで話す。`;
 }
 
 const $ = (id) => document.getElementById(id);
@@ -868,6 +878,16 @@ async function startMic() {
 }
 
 // ---- Geminiからのお知らせ ----
+// 受付が日本語以外（韓国語の文字）で話しだしたら、日本語に戻すよう すぐ伝える（会話の後半で韓国語になったことがあったため）
+let modoshitaAt = 0;
+function nihongoNiModosu(text) {
+  if (!/[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/.test(text)) return;
+  if (Date.now() - modoshitaAt < 5000) return; // 続けて何度も送らない
+  modoshitaAt = Date.now();
+  console.warn("日本語以外を話したので、日本語に戻すよう伝えます:", text);
+  session?.sendRealtimeInput({ text: "（受付係へ：いま日本語ではない言葉で話しました。ここからは、かならず日本語だけで話してください。いま言ったことを、日本語で言いなおしてください）" });
+}
+
 function onMessage(msg) {
   const sc = msg.serverContent;
   if (sc) {
@@ -889,6 +909,7 @@ function onMessage(msg) {
       curMe = null;
       if (!curAi) curAi = newBubble("ai");
       addText(curAi, sc.outputTranscription.text);
+      nihongoNiModosu(sc.outputTranscription.text);
     }
     if (sc.turnComplete) {
       curAi = null; aiTurnDone = true;
