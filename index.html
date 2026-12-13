@@ -557,7 +557,7 @@ function playPcm(b64, mimeType) {
   playing.add(src);
   src.onended = () => {
     playing.delete(src);
-    if (playing.size === 0) micQuietUntil = Date.now() + 400;
+    if (playing.size === 0) micQuietUntil = Date.now() + 150;
     if (playing.size === 0 && aiTurnDone && session) setStatus("どうぞ、お話しください", "listen");
   };
 }
@@ -591,11 +591,18 @@ async function startMic() {
 
   const rate = micCtx.sampleRate;
   const chunk = Math.round(rate * 0.1); // 0.1秒ずつ送る
-  let pending = [], count = 0;
+  let pending = [], count = 0, preroll = [], prerollLen = 0;
   micNode.port.onmessage = (e) => {
     if (!session) return;
     // 受付の声をマイクが拾って、受付が自分の声で話を止めてしまうのを防ぐ
-    if (playing.size > 0 || Date.now() < micQuietUntil) { pending = []; count = 0; return; }
+    if (playing.size > 0 || Date.now() < micQuietUntil) {
+      // 送らない間も、直前0.3秒ぶんだけは取っておく（話し始めの声が欠けないように）
+      preroll.push(e.data); prerollLen += e.data.length;
+      while (prerollLen > rate * 0.3 && preroll.length > 1) prerollLen -= preroll.shift().length;
+      pending = []; count = 0;
+      return;
+    }
+    if (preroll.length) { pending.push(...preroll); count += prerollLen; preroll = []; prerollLen = 0; }
     pending.push(e.data); count += e.data.length;
     if (count < chunk) return;
     const pcm = new Int16Array(count);
@@ -685,9 +692,9 @@ async function start() {
         inputAudioTranscription: {},
         outputAudioTranscription: {},
         tools: [TOOLS],
-        // 小さな物音で「話し始めた」と思わないように。言葉の間を少し長めに待つ
+        // 言葉の間を少し長めに待つ（話し始めの感度はふつうのまま）
         realtimeInputConfig: {
-          automaticActivityDetection: { startOfSpeechSensitivity: "START_SENSITIVITY_LOW", silenceDurationMs: 800 },
+          automaticActivityDetection: { silenceDurationMs: 800 },
         },
       },
       callbacks: {
