@@ -17,6 +17,7 @@
 - 試作中は架空のデータだけで試す（無料枠は送った内容が Google の改善に使われる）
 - 文字は大きく、操作はボタン一つ。高齢の方でも使えることを優先する
 - 日本語フォントは BIZ UDPGothic
+- 名前の漢字の聞き間違い（例：神里→上里）は、`index.html` の `NAMAE_JISHO`（読み → 漢字）に足して直す。架空の名前・自分の名前だけを入れ、本物の利用者名は入れない
 - 受付票の項目を変えるときは `TOOL` と `addCard()`・`cardText()` を両方直す
 - SDK の一時キー対応は v1alpha（`httpOptions: { apiVersion: "v1alpha" }`）。Worker の auth_tokens も v1alpha にそろえる
 
