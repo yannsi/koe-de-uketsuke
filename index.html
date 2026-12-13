@@ -139,6 +139,8 @@ import { GoogleGenAI, Modality } from "https://cdn.jsdelivr.net/npm/@google/gena
 const WORKER_URL = "https://koe-de-uketsuke.okc-kamisato.workers.dev/session";
 // 1回の会話の長さの上限（分）。使いすぎ防止
 const MAX_MINUTES = 5;
+// 相手が黙ってから、受付が話し始めるまで待つ時間（秒）。ゆっくり話す方が多いので長め
+const MATSU_BYOU = 1.5;
 // ==============================
 
 // ---- 受付票に書き込む道具（AIが呼ぶ）。新規予約・変更・キャンセル・伝言の4種類 ----
@@ -244,6 +246,8 @@ function makeInstructions() {
 # 話し方
 - 必ず日本語で話す。ゆっくり、やさしく、短く話す。相手は高齢の方のこともある。
 - 一度に聞くのは一つだけ。相手がまとめて話してくれたことは聞き直さない。
+- 相手はゆっくり話すことがある。話がとちゅうで切れているようなとき（「えーと」「それで」で止まった、日にちだけ言って病院を言っていない など）は、次の質問をせずに「はい」とだけ言って続きを待つ。
+- 相手をせかさない。「ゆっくりで だいじょうぶですよ」と言ってもよい。
 - 専門用語やカタカナ語は使わない。
 - 声に出して言う言葉は、ふだんの やさしい話し言葉にする。「承る」「伺う」「恐れ入る」「左様」のような、かたい言葉や読みまちがえやすい漢字の言葉は使わない。
 - この指示の中で「」に入っている決まり文句は、ひらがなで書いてあるとおりに読む。
@@ -696,9 +700,12 @@ async function start() {
         inputAudioTranscription: {},
         outputAudioTranscription: {},
         tools: [TOOLS],
-        // 言葉の間を少し長めに待つ（話し始めの感度はふつうのまま）
+        // ゆっくり話す方のために、話し終わりの判定はゆるめに・長めに待つ（話し始めの感度はふつうのまま）
         realtimeInputConfig: {
-          automaticActivityDetection: { silenceDurationMs: 800 },
+          automaticActivityDetection: {
+            endOfSpeechSensitivity: "END_SENSITIVITY_LOW",
+            silenceDurationMs: Math.round(MATSU_BYOU * 1000),
+          },
         },
       },
       callbacks: {
