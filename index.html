@@ -96,6 +96,10 @@
   .card button.main { background: var(--kind); color: #fff; border-color: var(--kind); font-weight: 700; }
 
   .err { color: #b3261e; font-weight: 700; }
+  .card p.mikakunin {
+    margin: 0 0 10px; padding: 8px 10px; border-radius: 8px;
+    background: #fff4d6; border: 2px dashed #b07a00; color: #5c4000; font-weight: 700; font-size: 17px;
+  }
   details { margin-top: 30px; color: var(--sub); font-size: 16px; }
   details select, details input {
     font-family: inherit; font-size: 18px; padding: 8px 10px; width: 100%;
@@ -511,6 +515,13 @@ let aiTurnDone = true, wakeLock = null;
 let micQuietUntil = 0; // 受付の声が流れている間と、その直後はマイクの音を送らない
 let curMe = null, curAi = null;
 let timerId = null, startedAt = 0;
+// 会話の文字起こし（受付票ができないまま終わったとき、ここから受付票を作る）
+let kaiwa = [], kakitaKazu = 0;
+function kaiwaNiTasu(who, text) {
+  const last = kaiwa[kaiwa.length - 1];
+  if (last && last.who === who) last.text += text;
+  else kaiwa.push({ who, text });
+}
 
 // ---- 合言葉（この端末だけに保存）----
 function loadAikotoba() { try { return localStorage.getItem("koe-aikotoba") || ""; } catch { return ""; } }
@@ -687,9 +698,12 @@ const KINDS = {
   },
 };
 
-function cardText(kind, a) {
+// 会話の文字起こしから作った（受付係の確認が済んでいない）受付票の印
+const MIKAKUNIN = "会話から作成・未確認";
+function cardText(kind, a, mikakunin) {
   const k = KINDS[kind] || KINDS.dengon;
-  const head = kind === "dengon" && a.isogi === "急ぎ" ? `【${k.label}・急ぎ】` : `【${k.label}】`;
+  const tsuika = [kind === "dengon" && a.isogi === "急ぎ" ? "急ぎ" : "", mikakunin ? MIKAKUNIN : ""].filter(Boolean);
+  const head = `【${[k.label, ...tsuika].join("・")}】`;
   return [head, ...k.text(a), a.memo ? `メモ：${a.memo}` : ""].filter(Boolean).join("\n");
 }
 async function copyText(text, button) {
@@ -735,11 +749,12 @@ function updateCardTools() {
   }
 }
 
-// AIが道具を呼んだとき：保存して表示
-function addCard(kind, a) {
+// AIが道具を呼んだとき：保存して表示（mikakunin＝会話の文字起こしから作った受付票）
+function addCard(kind, a, mikakunin) {
   if (!KINDS[kind]) return;
   const no = savedCards.length ? savedCards[savedCards.length - 1].no + 1 : 1;
   const entry = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, no, at: Date.now(), kind, a };
+  if (mikakunin) entry.mikakunin = true;
   savedCards.push(entry);
   saveCards();
   renderCard(entry);
@@ -762,6 +777,11 @@ function renderCard(entry) {
   const when = document.createElement("span"); when.className = "when"; when.textContent = uketsukeJikan(entry.at);
   h.append(when);
   card.appendChild(h);
+  if (entry.mikakunin) {
+    const note = document.createElement("p"); note.className = "mikakunin";
+    note.textContent = `${MIKAKUNIN}：受付の最後の確認の前に会話が終わったので、会話から作りました。まちがいがあるかもしれません。`;
+    card.appendChild(note);
+  }
   const dl = document.createElement("dl");
   for (const [label, v, cls] of k.rows(a)) {
     const dt = document.createElement("dt"); dt.textContent = label;
@@ -772,9 +792,9 @@ function renderCard(entry) {
   card.appendChild(dl);
   const btns = document.createElement("div"); btns.className = "btns";
   const c1 = document.createElement("button"); c1.className = "main"; c1.textContent = "LINE用にコピー";
-  c1.onclick = () => copyText(cardText(kind, a), c1);
+  c1.onclick = () => copyText(cardText(kind, a, entry.mikakunin), c1);
   const c2 = document.createElement("button"); c2.textContent = "データでコピー";
-  c2.onclick = () => copyText(JSON.stringify({ shurui: k.label, uketsuke: uketsukeJikan(entry.at), ...a }, null, 2), c2);
+  c2.onclick = () => copyText(JSON.stringify({ shurui: k.label, uketsuke: uketsukeJikan(entry.at), ...(entry.mikakunin ? { mikakunin: true } : {}), ...a }, null, 2), c2);
   const del = document.createElement("button"); del.className = "del";
   twoTap(del, "消す", "もう一度押すと消えます", () => {
     savedCards = savedCards.filter((e) => e.id !== entry.id);
@@ -895,6 +915,7 @@ function onMessage(msg) {
     if (sc.inputTranscription?.text) {
       if (!curMe) curMe = newBubble("me");
       addText(curMe, sc.inputTranscription.text);
+      kaiwaNiTasu("me", sc.inputTranscription.text);
       setStatus("聞いています…", "listen");
     }
     for (const part of sc.modelTurn?.parts || []) {
@@ -909,6 +930,7 @@ function onMessage(msg) {
       curMe = null;
       if (!curAi) curAi = newBubble("ai");
       addText(curAi, sc.outputTranscription.text);
+      kaiwaNiTasu("ai", sc.outputTranscription.text);
       nihongoNiModosu(sc.outputTranscription.text);
     }
     if (sc.turnComplete) {
@@ -922,6 +944,7 @@ function onMessage(msg) {
       let result = "その道具はありません";
       if (KINDS[fc.name]) {
         addCard(fc.name, fc.args || {});
+        kakitaKazu++;
         result = `受付票（${KINDS[fc.name].label}）に書き込みました`;
       }
       return { id: fc.id, name: fc.name, response: { result } };
@@ -932,9 +955,48 @@ function onMessage(msg) {
 }
 
 // ---- 開始・終了 ----
-async function getKey() {
+function workerHeaders() {
   const headers = { "Content-Type": "application/json" };
   const ak = loadAikotoba(); if (ak) headers["X-Aikotoba"] = ak;
+  return headers;
+}
+
+// ---- 受付票ができないまま会話が終わったとき：文字起こしから受付票を作る ----
+// 相手が少しでも用件を話していたら（あいさつだけなら作らない）
+const SEIRI_SAITEI_MOJI = 10;
+async function kaiwaKaraSeiri(nokori) {
+  const meMoji = nokori.filter((t) => t.who === "me").reduce((n, t) => n + t.text.trim().length, 0);
+  if (meMoji < SEIRI_SAITEI_MOJI) return;
+  const kaiwaText = nokori
+    .map((t) => `${t.who === "me" ? "相手" : "受付"}：${t.text.trim()}`)
+    .filter((l) => !/：$/.test(l))
+    .join("\n");
+  setStatus("受付票ができないまま終わったので、会話から受付票を作っています…");
+  try {
+    const r = await fetch(WORKER_URL.replace(/\/session$/, "/seiri"), {
+      method: "POST",
+      headers: workerHeaders(),
+      body: JSON.stringify({
+        kaiwa: kaiwaText,
+        tools: TOOLS.functionDeclarations,
+        today: todayJST().label,
+        shiji: makeInstructions(),
+      }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((data.error || "会話から受付票を作れませんでした") + (data.detail ? `（${data.detail}）` : ""));
+    const calls = (data.calls || []).filter((c) => KINDS[c.name]);
+    if (!calls.length) { setStatus("会話の中に、受付票に書けることがありませんでした"); return; }
+    for (const c of calls) addCard(c.name, c.args || {}, true);
+    setStatus(`会話から受付票を${calls.length}件作りました（未確認）。内容を確かめてください`, "listen");
+  } catch (err) {
+    console.error(err);
+    setStatus(err.message || "会話から受付票を作れませんでした", "err");
+  }
+}
+
+async function getKey() {
+  const headers = workerHeaders();
   const r = await fetch(WORKER_URL, { method: "POST", headers, body: "{}" });
   const data = await r.json().catch(() => ({}));
   if (r.status === 401) { $("settings").open = true; throw new Error("合言葉を「設定」に入れてください"); }
@@ -944,6 +1006,7 @@ async function getKey() {
 
 async function start() {
   btn.disabled = true; connecting = true;
+  kaiwa = []; kakitaKazu = 0;
   setStatus("つないでいます…");
   // 音の準備はボタンを押した直後に（スマホの決まり）
   outCtx = new AudioContext({ sampleRate: 24000 });
@@ -1027,6 +1090,10 @@ function stop(message) {
   btn.classList.remove("on");
   timerEl.textContent = "";
   setStatus(message || "終わりました");
+  // 受付票が1枚もできないまま終わったら、会話の文字起こしから作る
+  const nokori = kaiwa, kaita = kakitaKazu;
+  kaiwa = []; kakitaKazu = 0;
+  if (kaita === 0 && nokori.length) kaiwaKaraSeiri(nokori);
 }
 
 btn.onclick = () => (session ? stop() : (connecting ? null : start()));
@@ -1037,7 +1104,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // 動作確認用（開発者ツールから使える）
-window.__koe = { onMessage, addCard, cardText, setStatus, KINDS };
+window.__koe = { onMessage, addCard, cardText, setStatus, KINDS, kaiwaKaraSeiri };
 </script>
 </body>
 </html>

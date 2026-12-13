@@ -17,6 +17,8 @@ Cloudflare Worker（worker/）── 本物の APIキーはここだけに置く
 画面に受付票が出る →「LINE用にコピー」
 ```
 
+受付票ができる前に会話が終わったとき（時間切れ・接続切れなど）は、会話の文字起こしを Worker の `/seiri` に送り、文字のモデルに受付票を作ってもらいます。この受付票には「会話から作成・未確認」と出ます。
+
 ## 準備するもの
 
 - Gemini の APIキー（Google AI Studio https://aistudio.google.com で「Get API key」→ 作成。無料枠のまま使える）
@@ -85,6 +87,7 @@ python -m http.server 8000       # http://localhost:8000 を開く
 | 受付の話し方・聞く項目 | `index.html` の `makeInstructions()` |
 | 受付票の項目 | `index.html` の `TOOL` と `addCard()`・`cardText()` |
 | 声・モデル | `worker/wrangler.toml` の `VOICE`・`MODEL` |
+| 会話から受付票を作るモデル | `worker/wrangler.toml` の `SEIRI_MODEL` |
 | 1回の会話の上限時間 | `index.html` の `MAX_MINUTES` |
 
 ## 気をつけること

@@ -25,8 +25,11 @@
     - 希望サービス内容は、相手に一覧を読ませず、AIが話から見立てて一つ選ぶ（受付票では「（見立て）」と出す。担当者があとで直す）。選択肢はフォームと同じ言葉で `SERVICE_LIST` に置き、指示文の「希望サービス内容の選び方」（介護保険か障害か→手伝いの中身）で選ばせる＝神里さんの決め。一覧にない言葉が来たら受付票では「不明（受付のことば：〜）」と出す（`serviceHyouji`）。フォームの選択肢が変わったら `SERVICE_LIST` と選び方の両方を直す
     - フォームの「受付担当者」「対応結果」「受け入れ不可理由」「新規担当者」は職員が決めるので、受付票には無い。受け入れできるかはAIに約束させない
   - 初めての方だけ契約（介護保険／障害／なし／わからない）を聞き、契約がない方には保険外（全額自己負担）を伝えて受付票に「保険外の説明済み」と残す
-- `worker/src/index.js` … Cloudflare Worker。`POST /session` で Gemini の一時キー（v1alpha の auth_tokens、1回だけ・10分まで）を作って返す。モデル名と声もここから渡す
-- `worker/wrangler.toml` … 送信元の制限、モデル、声（声はページの「設定」で選んだものが優先。localStorage キー `koe-voice`、空ならWorkerの VOICE）
+  - 受付票が1枚もできないまま会話が終わったら（9分の上限で切れた、途中で接続が切れた、など）、会話の文字起こし（`kaiwa`）から受付票を作る（`kaiwaKaraSeiri`）。相手の話が10文字（`SEIRI_SAITEI_MOJI`）より少なければ作らない。Worker の `/seiri` に文字起こし・`TOOLS`・今日の日付・指示文（参考）を送り、文字のモデルに同じ道具を呼ばせる。できた受付票は `mikakunin: true` を付けて残し、「会話から作成・未確認」と出す（LINE用の文章の見出しにも付く）。1枚でもできていれば作らない（通話のあとで整理する他の作品を見て足した）
+- `worker/src/index.js` … Cloudflare Worker
+  - `POST /session` で Gemini の一時キー（v1alpha の auth_tokens、1回だけ・10分まで）を作って返す。モデル名と声もここから渡す
+  - `POST /seiri` で文字起こしから受付票を作る（generateContent、道具を必ず呼ばせる `mode: "ANY"`。書くことがなければ `kiroku_nashi`）。モデルは `SEIRI_MODEL`（カンマ区切りで、だめなら次を試す）。文字起こしは2万文字まで
+- `worker/wrangler.toml` … 送信元の制限、モデル、声（声はページの「設定」で選んだものが優先。localStorage キー `koe-voice`、空ならWorkerの VOICE）、受付票を作り直すモデル（`SEIRI_MODEL`）
 
 ## 決まりごと
 - 本物の APIキー・合言葉は Worker の secret にだけ置く。`index.html` やリポジトリに書かない
@@ -45,4 +48,4 @@
 ## 点検
 - `node --check worker/src/index.js`（ESM なので .mjs にコピーして）
 - 画面はスマホ幅（390px 前後）で崩れないか見る
-- 動作確認用に `window.__koe.onMessage(...)` で Gemini からのメッセージをまねて流せる
+- 動作確認用に `window.__koe.onMessage(...)` で Gemini からのメッセージをまねて流せる。`window.__koe.kaiwaKaraSeiri([{who:"me",text:"…"}, …])` で会話からの受付票づくりを試せる
