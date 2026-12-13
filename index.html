@@ -309,6 +309,7 @@ const logEl = $("log"), cardsEl = $("cards");
 let session = null, connecting = false;
 let micStream = null, micCtx = null, micNode = null, outCtx = null;
 let nextPlayTime = 0; const playing = new Set();
+let aiTurnDone = true, wakeLock = null;
 let curMe = null, curAi = null;
 let timerId = null, startedAt = 0, cardCount = 0;
 
@@ -480,7 +481,10 @@ function playPcm(b64, mimeType) {
   src.start(t);
   nextPlayTime = t + buf.duration;
   playing.add(src);
-  src.onended = () => playing.delete(src);
+  src.onended = () => {
+    playing.delete(src);
+    if (playing.size === 0 && aiTurnDone && session) setStatus("どうぞ、お話しください", "listen");
+  };
 }
 function stopPlayback() {
   playing.forEach((s) => { try { s.stop(); } catch {} });
@@ -532,7 +536,7 @@ async function startMic() {
 function onMessage(msg) {
   const sc = msg.serverContent;
   if (sc) {
-    if (sc.interrupted) { stopPlayback(); curAi = null; }
+    if (sc.interrupted) { stopPlayback(); curAi = null; aiTurnDone = true; }
     if (sc.inputTranscription?.text) {
       if (!curMe) curMe = newBubble("me");
       addText(curMe, sc.inputTranscription.text);
@@ -540,6 +544,7 @@ function onMessage(msg) {
     }
     for (const part of sc.modelTurn?.parts || []) {
       if (part.inlineData?.data) {
+        aiTurnDone = false;
         playPcm(part.inlineData.data, part.inlineData.mimeType);
         curMe = null;
         setStatus("受付が話しています", "speak");
@@ -550,7 +555,11 @@ function onMessage(msg) {
       if (!curAi) curAi = newBubble("ai");
       addText(curAi, sc.outputTranscription.text);
     }
-    if (sc.turnComplete) { curAi = null; setStatus("どうぞ、お話しください", "listen"); }
+    if (sc.turnComplete) {
+      curAi = null; aiTurnDone = true;
+      // 声がまだ流れている間は「どうぞ」を出さない（話し終わってから出す）
+      if (playing.size === 0) setStatus("どうぞ、お話しください", "listen");
+    }
   }
   if (msg.toolCall?.functionCalls) {
     const functionResponses = msg.toolCall.functionCalls.map((fc) => {
@@ -612,6 +621,9 @@ async function start() {
     await startMic();
     session.sendRealtimeInput({ text: "（電話がつながりました。あいさつから始めてください）" });
 
+    // 話している間に画面が消えて切れないようにする
+    try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
+
     btn.innerHTML = '<span class="ico">⏹️</span>おわる';
     btn.classList.add("on");
     startedAt = Date.now();
@@ -642,7 +654,9 @@ function stop(message) {
   try { micCtx && micCtx.close(); } catch {}
   try { outCtx && outCtx.close(); } catch {}
   micStream = micNode = micCtx = outCtx = null;
-  curMe = curAi = null;
+  curMe = curAi = null; aiTurnDone = true;
+  try { wakeLock && wakeLock.release(); } catch {}
+  wakeLock = null;
   btn.innerHTML = '<span class="ico">🎙️</span>話しはじめる';
   btn.classList.remove("on");
   timerEl.textContent = "";
