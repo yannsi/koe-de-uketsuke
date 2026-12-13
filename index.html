@@ -66,6 +66,35 @@
   .mode button:disabled { cursor: not-allowed; opacity: .55; }
   .mode button small { display: block; font-size: 13px; font-weight: 400; }
   #kikuNote { margin: -4px auto 14px; max-width: 520px; text-align: left; }
+  /* 聞くだけ版：聞くことメモ */
+  body.kiku #btn { width: 150px; height: 150px; font-size: 22px; }
+  body.kiku #btn .ico { font-size: 36px; }
+  #kikuKoto { background: var(--paper); border: 2px solid #2b5c9e; border-radius: 12px; padding: 12px 12px 8px; margin: 14px 0 0; }
+  #kikuKoto h2 { margin: 0 0 8px; border: none; padding: 0; color: #2b5c9e; display: flex; align-items: baseline; gap: 8px; }
+  #kikuKoto h2 small { font-size: 15px; color: var(--sub); font-weight: 400; margin-left: auto; }
+  .kk-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+  .kk-tabs button {
+    font-family: inherit; font-size: 17px; font-weight: 700; padding: 8px 4px; border-radius: 8px;
+    border: 2px solid var(--kind); background: #fff; color: var(--kind); cursor: pointer;
+  }
+  .kk-tabs button[aria-pressed="true"] { background: var(--kind); color: #fff; }
+  .kk-kyoutsu { font-size: 15px; color: #1d3f6e; background: #e8f0fb; border-radius: 8px; padding: 6px 10px; margin: 0 0 8px; }
+  .kk-list { list-style: none; margin: 0; padding: 0; }
+  .kk-list li {
+    display: grid; grid-template-columns: 34px 1fr; gap: 0 8px; align-items: start;
+    padding: 8px 4px; border-top: 1px solid var(--line); cursor: pointer; user-select: none;
+  }
+  .kk-list li .mark {
+    width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); margin-top: 2px;
+    display: grid; place-items: center; font-weight: 700; color: #fff; font-size: 17px;
+  }
+  .kk-list li .k { font-weight: 700; font-size: 19px; }
+  .kk-list li .k .hissu { color: #b3261e; font-size: 14px; margin-left: 6px; }
+  .kk-list li .q { grid-column: 2; color: var(--sub); font-size: 16px; line-height: 1.5; }
+  .kk-list li .n { grid-column: 2; color: #8a5a00; font-size: 14px; line-height: 1.5; }
+  .kk-list li.done .mark { background: var(--ok); border-color: var(--ok); }
+  .kk-list li.done .k, .kk-list li.done .q, .kk-list li.done .n { opacity: .45; }
+  .kk-foot { text-align: right; margin-top: 6px; }
   /* 聞くだけ版：音が入っているか分かる棒 */
   #meter { width: 220px; height: 14px; margin: 8px auto 0; border-radius: 7px; background: var(--line); overflow: hidden; }
   #meter span { display: block; height: 100%; width: 0; background: var(--ok); transition: width .1s; }
@@ -144,6 +173,14 @@
     <div id="meter" hidden><span></span></div>
     <div id="timer"></div>
   </div>
+
+  <section id="kikuKoto" hidden>
+    <h2>聞くことメモ <small id="kkCount"></small></h2>
+    <div class="kk-tabs" id="kkTabs"></div>
+    <p class="kk-kyoutsu">名前・日にち（曜日つき）・時間（午前／午後つき）・病院の名前・住所は、聞いたらその場で言い返す。電話番号は区切って復唱。最後にまとめて読み上げて確かめる。</p>
+    <ol class="kk-list" id="kkList"></ol>
+    <div class="kk-foot"><button class="small-btn" id="kkReset" type="button">チェックを消す</button></div>
+  </section>
 
   <h2>受付票</h2>
   <p class="keep-note">受付票は、このスマホのこのブラウザの中にだけ残ります（ほかの人のスマホには出ません）。</p>
@@ -1042,6 +1079,97 @@ async function kaiwaKaraSeiri(nokori) {
 
 // ==== 聞くだけ版：職員が電話に出て、AIは何も話さずに聞く ====
 // 録音して、終わったら Worker の /mojiokoshi で文字にし（話し手を「職員」「相手」に分ける）、/seiri で受付票にする
+// ---- 聞くことメモ（職員が電話を受けながら見る）----
+// 受付AIの指示文（makeInstructions）の聞き方を、職員向けの言葉にしたもの。
+// 指示文の聞く項目や順番を変えたら、ここもそろえる。
+// [項目, 聞き方, 注意（なくてよい）, 必ず聞くなら true]
+const KIKU_KOTO = {
+  uketsuke_kiroku: [
+    ["利用者の名前", "「どなたのご予約ですか？ お名前を教えてください」"],
+    ["初めてか", "「送迎を使うのは初めてですか？ いつも使っていますか？」",
+      "初めての方だけ契約を聞く（介護保険／障害／まだない）。契約がなければ保険外（全額自己負担）とタクシー代の決まりを伝える"],
+    ["日にちと時間", "「病院の予約は、何月何日の何時ですか？」"],
+    ["行き先", "「どちらの病院ですか？」", "何科かは聞かない"],
+    ["用件", "「どんなご用件ですか？ いつもの診察や、検査などですか？」"],
+    ["行き帰り", "「お迎えは、行きと帰りの両方ですか？ 行きだけですか？ 帰りだけですか？」"],
+    ["帰りのお迎え", "「帰りのお迎えは何時ごろですか？」", "分からなければ「終わったらお電話」でよい"],
+    ["行きのお迎え", "「おうちには、何時にお迎えに行けばよいですか？」", "病院の予約時間と取り違えない"],
+    ["乗り方", "「車には座席に座って乗りますか？ 車椅子のまま乗りますか？」"],
+    ["院内の付き添い", "「病院に着いてから、中でも付き添いは要りますか？」",
+      "契約なし・介護保険の方が要るなら、保険外の付き添い料金を伝える"],
+    ["住所と電話番号", "「お迎えに行く住所と、連絡のつく電話番号を教えてください」",
+      "いつもの方は「いつもと同じでよろしいですか？」"],
+    ["連絡者", "「お電話いただいている方のお名前と、ご関係を教えてください」"],
+  ],
+  yoyaku_henkou: [
+    ["どの予約か", "「どなたの、何日の、どちらの病院のご予約ですか？」"],
+    ["何を変えるか", "「病院の時間ですか？ 日にちですか？ お迎えの時間ですか？」"],
+    ["変わったあと", "「何時（何日）に変わりましたか？」"],
+    ["お迎えの時間", "「お迎えの時間も変わりますか？ 何時に行けばよいですか？」", "病院の時間や日にちが変わったときだけ"],
+    ["連絡者", "「お電話いただいている方のお名前と、ご関係を教えてください」"],
+  ],
+  yoyaku_cancel: [
+    ["どの予約か", "「どなたの、何日の、どちらの病院のご予約ですか？」"],
+    ["範囲", "「全部取り消しですか？ 行きだけですか？ 帰りだけですか？」"],
+    ["連絡者", "「お電話いただいている方のお名前と、ご関係を教えてください」", "理由は聞かない（言われたら書く）"],
+  ],
+  dengon: [
+    ["相手", "「どちらさまですか？ お名前と、病院の方なら病院の名前も教えてください」"],
+    ["あて先", "「だれあてのご伝言ですか？」", "分からなければそのままでよい"],
+    ["用件", "「どんなご用件ですか？」", "聞いたら短くまとめて言い返す。電球交換などその場かぎりの頼みは、してほしいことと希望の日も"],
+    ["折り返し", "「こちらから折り返しのお電話は要りますか？」", "要るなら番号を聞いて復唱"],
+    ["急ぎか", "「お急ぎですか？ 今日中でなくても大丈夫ですか？」"],
+  ],
+  shinki_soudan: [
+    ["相談の中身", "「どんなことでご相談ですか？」", "聞いたら短くまとめて言い返す"],
+    ["いまの様子", "「サービスを使う方は、いまどんなご様子ですか？」", "歩けるか、一人暮らしか、難しくなってきたこと", true],
+    ["使いたい理由", "「使いたいと思われたのは、どうしてですか？ きっかけはありましたか？」", "退院した、転んだ、家族が手伝えなくなった など", true],
+    ["ほしい手伝い", "「どんな手伝いがあると助かりますか？」", "お風呂、買い物、掃除、外出の付き添い など", true],
+    ["新規か変更か", "「初めてサービスを使うご相談ですか？ いまの事業所から変わりたいご相談ですか？」"],
+    ["相談者", "「お電話いただいている方のお名前を教えてください」", "本人・家族（ご関係）・ケアマネ・病院・包括など。事業所や病院なら名前も"],
+    ["利用者の名前", "「サービスを使う方のお名前を教えてください」", "本人からの電話なら聞かない"],
+    ["性別と年齢", "「男性ですか？ 女性ですか？」「おいくつですか？ だいたいで大丈夫です」"],
+    ["住所", "「サービスを使う方の住所を、番地まで教えてください」"],
+    ["認定", "「介護の認定はありますか？ 要支援、要介護、障害の区分などです」"],
+    ["希望", "「希望の曜日や時間帯はありますか？ いつごろから使いたいですか？」"],
+    ["電話番号", "「こちらから折り返すお電話番号を教えてください」"],
+    ["最後に伝える", "「受け入れできるかどうかは、担当が確認して折り返しご連絡します」", "受け入れを約束しない"],
+  ],
+};
+let kkTab = (() => { try { return KINDS[localStorage.getItem("koe-kiku-tab")] ? localStorage.getItem("koe-kiku-tab") : "uketsuke_kiroku"; } catch { return "uketsuke_kiroku"; } })();
+let kkDone = {}; // { 用件: Set(番号) }
+function kkCountText() {
+  const list = KIKU_KOTO[kkTab], done = kkDone[kkTab] || new Set();
+  $("kkCount").textContent = `${done.size} / ${list.length}`;
+}
+function renderKikuKoto() {
+  const tabs = $("kkTabs"); tabs.innerHTML = "";
+  for (const kind of Object.keys(KIKU_KOTO)) {
+    const b = document.createElement("button"); b.type = "button";
+    b.textContent = KINDS[kind].label; b.style.setProperty("--kind", KINDS[kind].color);
+    b.setAttribute("aria-pressed", String(kind === kkTab));
+    b.onclick = () => { kkTab = kind; try { localStorage.setItem("koe-kiku-tab", kind); } catch {} renderKikuKoto(); };
+    tabs.appendChild(b);
+  }
+  const ol = $("kkList"); ol.innerHTML = "";
+  const done = kkDone[kkTab] || (kkDone[kkTab] = new Set());
+  KIKU_KOTO[kkTab].forEach(([k, q, n, hissu], i) => {
+    const li = document.createElement("li");
+    li.innerHTML = '<span class="mark"></span><span class="k"></span><span class="q"></span>';
+    li.querySelector(".k").textContent = `${i + 1}. ${k}`;
+    if (hissu) { const h = document.createElement("span"); h.className = "hissu"; h.textContent = "必ず聞く"; li.querySelector(".k").appendChild(h); }
+    li.querySelector(".q").textContent = q;
+    if (n) { const e = document.createElement("span"); e.className = "n"; e.textContent = "※" + n; li.appendChild(e); }
+    const sync = () => { li.classList.toggle("done", done.has(i)); li.querySelector(".mark").textContent = done.has(i) ? "✓" : ""; };
+    li.onclick = () => { done.has(i) ? done.delete(i) : done.add(i); sync(); kkCountText(); };
+    sync(); ol.appendChild(li);
+  });
+  kkCountText();
+}
+function resetKikuKoto() { kkDone = {}; renderKikuKoto(); }
+$("kkReset").onclick = resetKikuKoto;
+renderKikuKoto();
+
 const LEAD_HANASU = $("lead").textContent;
 let mode = (() => { try { return localStorage.getItem("koe-mode") === "kiku" ? "kiku" : "hanasu"; } catch { return "hanasu"; } })();
 let rec = null, recStream = null, recChunks = [], recCtx = null, meterTimer = null, kikuBusy = false;
@@ -1059,6 +1187,8 @@ function setMode(m) {
   try { localStorage.setItem("koe-mode", mode); } catch {}
   modeBtns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
   $("kikuNote").hidden = mode !== "kiku";
+  $("kikuKoto").hidden = mode !== "kiku";
+  document.body.classList.toggle("kiku", mode === "kiku");
   $("lead").textContent = mode === "kiku"
     ? "職員が受けている電話の会話を聞いて、AIが受付票にします（AIは何も話しません）。"
     : LEAD_HANASU;
@@ -1104,6 +1234,8 @@ async function startKiku() {
 
     try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
     btn.classList.add("on"); btnLabel();
+    resetKikuKoto();
+    $("kikuNote").hidden = true; // 電話の間は、聞くことメモが上に来るように説明をしまう
     setStatus("聞いています（AIは話しません）", "listen");
     startedAt = Date.now();
     timerId = setInterval(tick, 1000); tick();
@@ -1128,6 +1260,7 @@ function cleanupKiku() {
   wakeLock = null;
   timerEl.textContent = "";
   btn.classList.remove("on"); btnLabel();
+  $("kikuNote").hidden = mode !== "kiku";
 }
 
 function stopKiku(message) {

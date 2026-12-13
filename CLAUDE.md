@@ -27,6 +27,7 @@
   - 初めての方だけ契約（介護保険／障害／なし／わからない）を聞き、契約がない方には保険外（全額自己負担）を伝えて受付票に「保険外の説明済み」と残す
   - 受付票が1枚もできないまま会話が終わったら（9分の上限で切れた、途中で接続が切れた、など）、会話の文字起こし（`kaiwa`）から受付票を作る（`kaiwaKaraSeiri`）。相手の話が10文字（`SEIRI_SAITEI_MOJI`）より少なければ作らない。Worker の `/seiri` に文字起こし・`TOOLS`・今日の日付・指示文（参考）を送り、文字のモデルに同じ道具を呼ばせる。できた受付票は `mikakunin: true` を付けて残し、「会話から作成・未確認」と出す（LINE用の文章の見出しにも付く）。1枚でもできていれば作らない（通話のあとで整理する他の作品を見て足した）
   - 「聞くだけ」版（画面上の切り替え。localStorage キー `koe-mode` が `kiku`）：職員がふだんどおり電話に出て、電話をスピーカーにし、別の機械でこのページを開いて録音する。AIは何も話さない（Gemini Live は使わない）。MediaRecorder で録音し（Chrome は webm/opus、iPhone は mp4、32kbps）、`KIKITORI_MAX_MINUTES`（15分）で自動で終わる。終わったら Worker の `/mojiokoshi` に録音をそのまま送って文字にし（話し手は「職員」「相手」）、会話欄に出してから `/seiri`（`mode: "kikitori"`）で受付票にする。受付票は `mikakunin: "kikitori"` を付けて残し、「電話の聞き取りから作成・要確認」と青い枠で出す。エコー消しは切る（スピーカーの声を拾うため）。音が入っているかは棒（`#meter`）で見せる
+    - 聞くだけ版では「聞くことメモ」（`KIKU_KOTO`）を出す。用件5種類のタブ（最後に選んだものを localStorage `koe-kiku-tab` に残す）ごとに、聞く項目・聞き方・注意を並べ、押すとチェックが付く。「聞きはじめる」でチェックを消す。中身は `makeInstructions` の聞き方を職員向けの言葉（漢字まじり）にしたもの。指示文の聞く項目や順番を変えたら `KIKU_KOTO` もそろえる（職員から、何を聞くかを画面に出してほしいと言われて足した）
 - `worker/src/index.js` … Cloudflare Worker
   - `POST /session` で Gemini の一時キー（v1alpha の auth_tokens、1回だけ・10分まで）を作って返す。モデル名と声もここから渡す
   - `POST /mojiokoshi` で聞くだけ版の録音を文字にする。録音は Worker の中で読まずに（無料プランは計算時間が短いため）`FixedLengthStream` で Gemini の Files API にそのまま流し、generateContent（JSON で `{kaiwa:[{who,text}]}`）で文字にして、終わったらファイルを消す。20MB まで。モデルは `MOJIOKOSHI_MODEL`（なければ `SEIRI_MODEL`）
