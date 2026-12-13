@@ -73,6 +73,7 @@
   .card dl { margin: 0; display: grid; grid-template-columns: 6.2em 1fr; gap: 4px 10px; }
   .card dt { color: var(--sub); }
   .card dd { margin: 0; font-weight: 700; }
+  .card dd.name { font-size: 26px; letter-spacing: .08em; color: var(--ink); }
   .card .btns { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
   .card button, .small-btn {
     font-family: inherit; font-size: 17px; padding: 8px 16px; border-radius: 8px;
@@ -106,7 +107,7 @@
   <div id="cards"><p class="empty">まだありません。内容を確認すると、ここに出てきます。</p></div>
 
   <h2>会話</h2>
-  <div id="log"><p class="empty hint">たとえば「母の山田花子の予約です。来週の火曜日、朝10時に、みどり病院です。車椅子で、往復お願いしたいです」のように話してみてください。</p></div>
+  <div id="log"><p class="empty hint">たとえば「母のヤマダハナコの予約です。来週の火曜日、朝10時に、みどり病院です。車椅子で、往復お願いしたいです」のように話してみてください。</p></div>
 
   <details id="settings">
     <summary>設定</summary>
@@ -125,10 +126,6 @@ import { GoogleGenAI, Modality } from "https://cdn.jsdelivr.net/npm/@google/gena
 const WORKER_URL = "https://koe-de-uketsuke.okc-kamisato.workers.dev/session";
 // 1回の会話の長さの上限（分）。使いすぎ防止
 const MAX_MINUTES = 5;
-// 名前の漢字（読み → 漢字）。聞き取りで字をまちがえやすい名前を足していく
-const NAMAE_JISHO = [
-  ["かみさと", "神里"],
-];
 // ==============================
 
 // ---- 受付票に書き込む道具（AIが呼ぶ）----
@@ -139,7 +136,7 @@ const TOOL = {
     parameters: {
       type: "OBJECT",
       properties: {
-        riyousha_mei: { type: "STRING", description: "予約する利用者の名前" },
+        riyousha_mei: { type: "STRING", description: "予約する利用者の名前。漢字を使わず全角カタカナ。姓と名の間は全角スペース（例：ヤマダ　ハナコ）" },
         hajimete: { type: "STRING", description: "この事業所の送迎を使うのが初めてか。「初めて」「いつも利用」「わからない」のどれか" },
         yoyaku_bi: { type: "STRING", description: "病院の予約の日付。YYYY-MM-DD 形式" },
         yoyaku_jikan: { type: "STRING", description: "病院の予約の時刻。HH:MM 形式（24時間）。分からなければ空" },
@@ -152,7 +149,7 @@ const TOOL = {
         tsukisoi: { type: "STRING", description: "病院に着いてから、病院の中でのヘルパーの付き添い（院内介助）が要るか。車の中の付き添いのことではない。「必要」「不要」「わからない」のどれか" },
         jusho: { type: "STRING", description: "お迎えに行く住所" },
         denwa: { type: "STRING", description: "連絡のつく電話番号（数字とハイフン）" },
-        renraku_sha: { type: "STRING", description: "連絡してきた人の名前と続柄（本人、長女、ケアマネなど）" },
+        renraku_sha: { type: "STRING", description: "連絡してきた人の名前（全角カタカナ）と続柄（本人、長女、ケアマネなど）。例：ヤマダ　イチロウ（長男）" },
         memo: { type: "STRING", description: "その他、伝えておくこと" },
       },
       required: ["riyousha_mei", "yoyaku_bi", "byouin"],
@@ -180,10 +177,10 @@ function makeInstructions() {
 - 専門用語やカタカナ語は使わない。
 - 医療の相談や判断はしない。聞かれたら「担当の者からお返事します」と伝える。
 
-# 名前の漢字
-- 名前は、読みが同じでも漢字がちがうことが多い。次の読みは、必ずこの漢字で書く。
-${NAMAE_JISHO.map(([yomi, kanji]) => `  - ${yomi} → ${kanji}`).join("\n")}
-- 一覧にない名前で漢字に自信がないときは、読み上げで確認するときに「〇〇さんは、どんな字を書きますか？」と一度だけ聞く。それでも分からなければ、ひらがなで書く。
+# 名前の書き方
+- 人の名前（利用者・連絡してきた人）は、漢字にせず、聞こえたとおり全角カタカナで書く。姓と名の間は全角スペース（例：ヤマダ　ハナコ）。
+- 漢字をたずねない。
+- 聞き取りにくかった名前だけ、確認の読み上げのときに「〇〇さまでよろしいですか？」と確かめる。
 
 # この事業所の送迎のしくみ
 - 送迎は、ヘルパーがタクシー（車）で家まで迎えに行き、病院まで送る。帰りも同じ。
@@ -296,6 +293,7 @@ function addCard(a) {
   for (const [k, v] of rows) {
     const dt = document.createElement("dt"); dt.textContent = k;
     const dd = document.createElement("dd"); dd.textContent = v || "—";
+    if (k === "利用者") dd.className = "name";
     dl.append(dt, dd);
   }
   card.appendChild(dl);
