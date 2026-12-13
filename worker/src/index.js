@@ -67,7 +67,7 @@ export default {
       );
     }
     return json(
-      { token: data.name, model: env.MODEL || "gemini-4-live", voice: env.VOICE || "Kore" },
+      { token: data.name, model: env.MODEL || "gemini-3.8-live", voice: env.VOICE || "Kore" },
       200,
       cors
     );
