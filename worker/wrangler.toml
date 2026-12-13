@@ -5,8 +5,9 @@ compatibility_date = "2026-12-01"
 [vars]
 # このページからしか使えないようにする（カンマ区切りで複数可）
 ALLOWED_ORIGINS = "https://yannsi.github.io,http://localhost:8000"
-# Live API のモデル（無料枠あり）。うまく動かないときは gemini-3.1-flash-live-preview も試せる
-MODEL = "gemini-3.8-live"
+# Live API のモデル（無料枠あり）。2026年12月2日に出た gemini-4-live（3.8 Live より返事が速い）。
+# うまく動かないときは gemini-3.8-live に戻す
+MODEL = "gemini-4-live"
 # 声の種類
 VOICE = "Kore"
 

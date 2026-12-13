@@ -76,7 +76,7 @@ python -m http.server 8000       # http://localhost:8000 を開く
 | 合言葉を「設定」に入れてください | 「設定」に Worker と同じ合言葉を入れる |
 | このページからは使えません | `wrangler.toml` の `ALLOWED_ORIGINS` に開いているページのアドレスがあるか |
 | Geminiで一時キーを作れませんでした | `GEMINI_API_KEY` が正しいか |
-| つながりませんでした（…） | モデル名。`wrangler.toml` の `MODEL` を `gemini-3.1-flash-live-preview` に変えて `npx wrangler deploy` |
+| つながりませんでした（…） | モデル名。`wrangler.toml` の `MODEL` を `gemini-3.8-live` に変えて `npx wrangler deploy` |
 
 ## 変えたいとき
 
