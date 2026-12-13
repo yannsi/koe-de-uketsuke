@@ -84,6 +84,8 @@
   .card .when { float: right; font-size: 15px; color: var(--sub); font-weight: 400; margin-top: 4px; }
   .card button.del { margin-left: auto; color: var(--sub); }
   button.danger { background: #b3261e !important; color: #fff !important; border-color: #b3261e !important; }
+  .koe-label { display: block; margin-top: 14px; }
+  .koe-note { font-size: 14px; margin: 0; }
   .keep-note { font-size: 14px; color: var(--sub); margin: -4px 0 10px; }
   #cardTools { text-align: right; margin-top: 4px; }
   .card button, .small-btn {
@@ -94,7 +96,7 @@
 
   .err { color: #b3261e; font-weight: 700; }
   details { margin-top: 30px; color: var(--sub); font-size: 16px; }
-  details input {
+  details select, details input {
     font-family: inherit; font-size: 18px; padding: 8px 10px; width: 100%;
     border: 1px solid var(--line); border-radius: 8px; margin: 6px 0;
   }
@@ -128,6 +130,10 @@
       <input id="aikotoba" type="password" autocomplete="off" placeholder="Workerに登録した合言葉">
     </label>
     <button class="small-btn" id="saveAikotoba" type="button">保存</button>
+    <label class="koe-label">受付の声
+      <select id="koeSelect"></select>
+    </label>
+    <p class="koe-note">選ぶとすぐ保存されます。次に「話しはじめる」を押したときから変わります。</p>
   </details>
 </main>
 
@@ -346,6 +352,38 @@ function loadAikotoba() { try { return localStorage.getItem("koe-aikotoba") || "
 function saveAikotoba(v) { try { localStorage.setItem("koe-aikotoba", v); } catch {} }
 $("aikotoba").value = loadAikotoba();
 $("saveAikotoba").onclick = () => { saveAikotoba($("aikotoba").value.trim()); setStatus("合言葉を保存しました"); };
+
+// ---- 受付の声（この端末だけに保存）。空ならWorkerの設定（VOICE）を使う ----
+const KOE_OSUSUME = [
+  ["Vindemiatrix", "やさしい"], ["Sulafat", "あたたかい"], ["Achernar", "やわらかい"],
+  ["Achird", "親しみやすい"], ["Schedar", "落ち着いている"],
+];
+const KOE_SONOTA = [
+  ["Kore", "しっかり"], ["Zephyr", "明るい"], ["Puck", "元気"], ["Charon", "わかりやすい"],
+  ["Fenrir", "勢いがある"], ["Leda", "若々しい"], ["Orus", "しっかり"], ["Aoede", "さわやか"],
+  ["Callirrhoe", "のんびり"], ["Autonoe", "明るい"], ["Enceladus", "息まじり"], ["Iapetus", "はっきり"],
+  ["Umbriel", "のんびり"], ["Algieba", "なめらか"], ["Despina", "なめらか"], ["Erinome", "はっきり"],
+  ["Algenib", "しゃがれ声"], ["Rasalgethi", "わかりやすい"], ["Laomedeia", "元気"], ["Alnilam", "しっかり"],
+  ["Gacrux", "大人っぽい"], ["Pulcherrima", "はきはき"], ["Zubenelgenubi", "くだけた"],
+  ["Sadachbia", "いきいき"], ["Sadaltager", "物知り"],
+];
+function loadKoe() { try { return localStorage.getItem("koe-voice") || ""; } catch { return ""; } }
+function saveKoe(v) { try { v ? localStorage.setItem("koe-voice", v) : localStorage.removeItem("koe-voice"); } catch {} }
+(function setupKoeSelect() {
+  const sel = $("koeSelect");
+  const opt = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; return o; };
+  sel.append(opt("", "おまかせ（Workerの設定）"));
+  for (const [label, list] of [["おすすめ（高齢の方向け）", KOE_OSUSUME], ["そのほか", KOE_SONOTA]]) {
+    const g = document.createElement("optgroup"); g.label = label;
+    for (const [name, desc] of list) g.append(opt(name, `${desc}（${name}）`));
+    sel.append(g);
+  }
+  sel.value = loadKoe();
+  sel.onchange = () => {
+    saveKoe(sel.value);
+    setStatus(sel.value ? `声を「${sel.options[sel.selectedIndex].text}」にしました` : "声をおまかせにしました");
+  };
+})();
 
 function setStatus(text, cls = "") { statusEl.textContent = text || "　"; statusEl.className = cls; }
 
@@ -701,7 +739,8 @@ async function start() {
   for (const c of [outCtx, micCtx]) c.onstatechange = () => { if (session && c.state !== "running" && c.state !== "closed") c.resume().catch(() => {}); };
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    const { token, model, voice } = await getKey();
+    const { token, model, voice: workerVoice } = await getKey();
+    const voice = loadKoe() || workerVoice;
     const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: "v1alpha" } });
     const s = await ai.live.connect({
       model,
