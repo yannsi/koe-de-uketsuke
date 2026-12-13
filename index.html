@@ -70,7 +70,7 @@
     padding: 14px 16px; margin-bottom: 14px;
   }
   .card h3 { margin: 0 0 8px; font-size: 20px; color: var(--ok); }
-  .card dl { margin: 0; display: grid; grid-template-columns: 5.6em 1fr; gap: 4px 10px; }
+  .card dl { margin: 0; display: grid; grid-template-columns: 6.2em 1fr; gap: 4px 10px; }
   .card dt { color: var(--sub); }
   .card dd { margin: 0; font-weight: 700; }
   .card .btns { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
@@ -149,7 +149,7 @@ const TOOL = {
         mukae_jikan: { type: "STRING", description: "行きのお迎えに自宅へ行く時刻。HH:MM 形式（24時間）。分からなければ空" },
         kaeri_mukae: { type: "STRING", description: "帰りのお迎えの時刻や方法（例：14:00、診察が終わったら電話）。帰りがなければ空" },
         norikata: { type: "STRING", description: "車への乗り方。「車の座席」「車椅子のまま」「わからない」のどれか" },
-        tsukisoi: { type: "STRING", description: "病院の中でのヘルパーの付き添いが要るか。「必要」「不要」「わからない」のどれか" },
+        tsukisoi: { type: "STRING", description: "病院に着いてから、病院の中でのヘルパーの付き添い（院内介助）が要るか。車の中の付き添いのことではない。「必要」「不要」「わからない」のどれか" },
         jusho: { type: "STRING", description: "お迎えに行く住所" },
         denwa: { type: "STRING", description: "連絡のつく電話番号（数字とハイフン）" },
         renraku_sha: { type: "STRING", description: "連絡してきた人の名前と続柄（本人、長女、ケアマネなど）" },
@@ -185,6 +185,11 @@ function makeInstructions() {
 ${NAMAE_JISHO.map(([yomi, kanji]) => `  - ${yomi} → ${kanji}`).join("\n")}
 - 一覧にない名前で漢字に自信がないときは、読み上げで確認するときに「〇〇さんは、どんな字を書きますか？」と一度だけ聞く。それでも分からなければ、ひらがなで書く。
 
+# この事業所の送迎のしくみ
+- 送迎は、ヘルパーがタクシー（車）で家まで迎えに行き、病院まで送る。帰りも同じ。
+- 車に乗っている間は必ずヘルパーが一緒なので、「タクシーでの付き添い」「車の中の付き添い」は聞かない。
+- 付き添いについて聞くのは、病院に着いてから中で付き添う（受付・移動・診察の介助）が要るかどうかだけ。
+
 # 聞き取ること（だいたいこの順で、一つずつ）
 1. どなたの予約か（利用者の名前）
 2. 送迎を使うのは初めてか、いつも使っているか
@@ -193,7 +198,7 @@ ${NAMAE_JISHO.map(([yomi, kanji]) => `  - ${yomi} → ${kanji}`).join("\n")}
 5. 送迎は行きと帰りのどちらか、両方か。帰りがあるときは、帰りの迎えの時間（決まっていなければ「終わったら電話」など）
 6. 行きは、何時に家まで迎えに行けばよいか（病院の予約時間より前の時刻になるはず。予約時間と取り違えない）
 7. 車には座席に座るか、車椅子のまま乗るか
-8. 病院の中でヘルパーの付き添いが要るか
+8. 病院に着いてから、病院の中でもヘルパーの付き添いが要るか（「病院の中でも付き添いは要りますか？」と聞く）
 9. お迎えに行く住所と、連絡のつく電話番号
    - 初めての方には必ず聞く。いつも使っている方には「お迎えの住所とお電話は、いつもと同じでよろしいですか？」と聞き、同じなら「いつもと同じ」と書く
    - 電話番号は、数字を区切ってゆっくり読み返して確認する
@@ -258,7 +263,7 @@ function cardText(a) {
     `送迎：${ari(a.ikikaeri)}`,
     `行きのお迎え：${a.mukae_jikan || "未定"}`,
     a.kaeri_mukae ? `帰りのお迎え：${a.kaeri_mukae}` : "",
-    `乗り方：${ari(a.norikata)}／付き添い：${ari(a.tsukisoi)}`,
+    `乗り方：${ari(a.norikata)}／院内の付き添い：${ari(a.tsukisoi)}`,
     `住所：${a.jusho || ""}`,
     `電話：${a.denwa || ""}`,
     `連絡者：${a.renraku_sha || ""}`,
@@ -281,7 +286,7 @@ function addCard(a) {
     ["日にち", wareki(a.yoyaku_bi)], ["予約時間", a.yoyaku_jikan],
     ["行き先", a.byouin], ["用件", a.youken],
     ["送迎", a.ikikaeri], ["行きの迎え", a.mukae_jikan], ["帰りの迎え", a.kaeri_mukae],
-    ["乗り方", a.norikata], ["付き添い", a.tsukisoi],
+    ["乗り方", a.norikata], ["院内付き添い", a.tsukisoi],
     ["住所", a.jusho], ["電話", a.denwa], ["連絡者", a.renraku_sha], ["メモ", a.memo],
   ];
   const card = document.createElement("div");
