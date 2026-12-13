@@ -21,6 +21,8 @@
     --ai: #fff;
   }
   * { box-sizing: border-box; }
+  /* hidden を付けたものは必ず隠す（display を指定した部品でも） */
+  [hidden] { display: none !important; }
   body {
     margin: 0;
     font-family: "BIZ UDPGothic", sans-serif;
