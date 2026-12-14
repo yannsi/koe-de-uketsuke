@@ -1215,6 +1215,12 @@ const JIGYOUSHO = {
     ["介護保険", "4770100099"],
     ["障害（移動支援）", "4760100067"],
   ],
+  // 算定する加算（神里さんから聞いたもの。変わったらここを直す）
+  kasan: [
+    "特定事業所加算Ⅱ",
+    "介護職員等処遇改善加算Ⅰ（ロ）",
+    "初回加算 有（＋200単位）",
+  ],
 };
 function renderTejika() {
   const body = $("tejikaBody"); body.innerHTML = "";
@@ -1243,6 +1249,8 @@ function renderTejika() {
   gyou("住所", JIGYOUSHO.jusho, false);
   midashi("事業所番号");
   for (const [k, v] of JIGYOUSHO.bangou) gyou(k, v, true);
+  midashi("算定する加算");
+  ul(JIGYOUSHO.kasan);
 
   const R = window.KaigoRyokin;
   if (R && R.texts) {
