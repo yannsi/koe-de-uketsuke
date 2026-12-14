@@ -116,6 +116,7 @@
   #tejika .tj-row button { font-family: inherit; font-size: 15px; padding: 6px 12px; min-height: 40px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
   #tejika ul { margin: 0; padding-left: 1.2em; }
   #tejika li { margin: 2px 0; }
+  #tejika a { color: #1a5fb4; font-weight: 700; }
   #tejika .tj-chui { color: #8a5a00; font-size: 15px; }
   /* 聞くだけ版：音が入っているか分かる棒 */
   #meter { width: 220px; height: 14px; margin: 8px auto 0; border-radius: 7px; background: var(--line); overflow: hidden; }
@@ -485,6 +486,15 @@ ${seikatsuSetsumei()}
 - 送迎は、ヘルパーがタクシー（車）で家まで迎えに行き、病院まで送る。帰りも同じ。
 - 車に乗っている間は必ずヘルパーが一緒なので、車の中の付き添いは聞かない。
 - 付き添いについて聞くのは、病院に着いてから中で付き添う（受付・移動・診察の介助）が要るかどうかだけ。
+
+# ふつうのタクシーだと思っている方・当日の依頼
+この事業所は、ふつうのタクシー会社ではない。ヘルパーが付き添う、予約制の通院の送迎。とうじつの おむかえは、ほとんど うけない。
+- 「いますぐ」「きょう」「これから」など、当日のおむかえを頼まれたら、予約として受けない（「いけます」と約束しない）。こう伝える：「こちらは かいごの じぎょうしょで、ヘルパーが つきそう つういんの そうげいを しています。ごよやくせいなので、とうじつの おむかえは、ほとんど おうけ できません。ほかの かいごタクシーを ごあんない できますので、たんとうの ものから おりかえし おでんわ しても よろしいですか？」
+  - 「はい」なら、伝言（dengon）で受ける。用件は「当日の送迎の依頼（ほかの介護タクシーの案内がいる）」と、行き先と時間。急ぎは「急ぎ」。折り返しの電話番号を聞いて「電話番号の復唱」のとおりに確かめる
+  - 「いらない」なら、「おやくに たてず、もうしわけ ありません」と言って終える
+- 病院いがいへの ふつうの移動を頼まれたときや、ふつうのタクシーと思っている様子のときは、まずこう伝える：「こちらは かいごの じぎょうしょで、ヘルパーが つきそう つういんの そうげいです。ごよやくせいで、タクシーだいの ほかに、かいじょりょうが かかります。つきそいが ひつような かたの ごよやくですか？」
+  - 付き添いが要る方の予約なら、ふつうに「新しい予約」で聞く
+  - 付き添いはいらない、ふつうのタクシーでよい、なら：「それでしたら、いっぱんの タクシーがいしゃに おでんわ ください。おやくに たてず、もうしわけ ありません」と言って終える。受付票は作らなくてよい
 
 # 聞き方のきまり（答えやすくするため、かならず守る）
 - 下の「」の聞き方を、ほぼそのとおりに言う。短くしたり、選べる答えを省いたりしない。
@@ -1222,6 +1232,11 @@ const JIGYOUSHO = {
     "初回加算 有（＋200単位）",
   ],
 };
+// 当日の依頼などで案内する、ほかの介護タクシーの一覧（神里さんから聞いたもの）
+const TAXI_ANNAI = [
+  ["那覇市の介護タクシー一覧（介護タクシーネット）", "https://caretaxi-net.com/taxi/kyushu_okinawa/okinawa/naha/"],
+  ["浦添市の介護タクシー一覧（介護タクシーネット）", "https://caretaxi-net.com/taxi/kyushu_okinawa/okinawa/urasoe/"],
+];
 function renderTejika() {
   const body = $("tejikaBody"); body.innerHTML = "";
   const midashi = (t) => { const h = document.createElement("h3"); h.textContent = t; body.appendChild(h); };
@@ -1275,6 +1290,20 @@ function renderTejika() {
     `そのあと${S.enchoFun}分ごとに ${yen(S.enchoYen)}円`,
     "職員2人なら2人分。駐車場・乗り物代は別",
   ], "病院の中の付き添いは介護保険ではできないので、契約なし・介護保険の方は付き添い代がかかる。障害で契約の方などは担当から。");
+
+  midashi("ふつうのタクシー・当日の依頼");
+  ul([
+    "「介護の事業所で、ヘルパーが付き添う予約制の通院の送迎です。タクシー代のほかに介助料がかかります」と伝える",
+    "付き添いがいらない・ふつうのタクシーでよい方：一般のタクシー会社をすすめる",
+    "当日のお迎えは、ほとんど受けない。ほかの介護タクシーを案内する（下の一覧から）",
+  ]);
+  const links = document.createElement("ul");
+  for (const [t, href] of TAXI_ANNAI) {
+    const li = document.createElement("li"); const a = document.createElement("a");
+    a.href = href; a.target = "_blank"; a.rel = "noopener"; a.textContent = t;
+    li.appendChild(a); links.appendChild(li);
+  }
+  body.appendChild(links);
 
   midashi("支払い方法（聞かれたときだけ）");
   ul([
