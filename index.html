@@ -157,9 +157,9 @@
       font-family: "BIZ UDPGothic", "BIZ UDPゴシック", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
       -webkit-print-color-adjust: exact; print-color-adjust: exact;
     }
-    .my { box-sizing: border-box; width: 210mm; height: 148mm; padding: 7mm 9mm 6mm; display: flex; flex-direction: column; gap: 1.2mm; overflow: hidden; font-size: 9.5pt; }
+    .my { box-sizing: border-box; width: 210mm; height: 148mm; padding: 6.5mm 9mm 5.5mm; display: flex; flex-direction: column; gap: 1mm; overflow: hidden; font-size: 9.5pt; }
     .my + .my { border-top: .3mm dashed #888; height: 148.5mm; }
-    .my-row { display: flex; align-items: flex-end; gap: 3mm; min-height: 8.5mm; border-bottom: .3mm solid #777; padding-bottom: .8mm; }
+    .my-row { display: flex; align-items: flex-end; gap: 3mm; min-height: 7.6mm; border-bottom: .3mm solid #777; padding-bottom: .6mm; }
     .my-row.nashi { border-bottom: none; }
     .my-title { display: flex; align-items: flex-end; gap: 4mm; border-bottom: .8mm solid #333; padding-bottom: 1mm; }
     .my-title h1 { font-size: 14pt; margin: 0; letter-spacing: .05em; white-space: nowrap; }
@@ -170,7 +170,9 @@
     .my-l.ookii { font-size: 9pt; color: #000; }
     .my-c { font-size: 9.5pt; letter-spacing: .02em; }
     .my-sec { font-size: 7.5pt; font-weight: 700; color: #fff; background: #555; border-radius: 1mm; padding: .3mm 1.5mm; white-space: nowrap; align-self: center; }
-    .my-boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2mm; height: 17mm; }
+    .my-hk { font-size: 7.5pt; color: #555; }
+    .my-row.my-ato { border-bottom: none; border-top: .3mm solid #777; padding-top: .8mm; }
+    .my-boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2mm; height: 13mm; }
     .my-boxes div { border: .3mm solid #777; border-radius: 1mm; padding: .8mm 1.5mm; font-size: 7.5pt; font-weight: 700; color: #444; }
     .my-memo { flex: 1; min-height: 0; border: .4mm solid #333; border-radius: 1.5mm; padding: 1mm 2mm; font-size: 8pt; font-weight: 700; color: #444; }
     .my-memo small { font-weight: 400; margin-left: 2mm; }
@@ -1295,6 +1297,7 @@ function makeMemoYoushi() {
   const f = (label, nakami = "", nobi = false, ookii = false) =>
     `<span class="my-f${nobi ? " nobi" : ""}"><span class="my-l${ookii ? " ookii" : ""}">${label}</span>${nakami}</span>`;
   const sp = (n) => "　".repeat(n);
+  const hk = '<span class="my-hk">□言い返した</span>'; // 「自分の声だけ」で録るときは、言い返したことだけが受付票に入るため
   const ichimai = `
   <section class="my">
     <div class="my-title"><h1>電話受付メモ</h1>
@@ -1304,14 +1307,14 @@ function makeMemoYoushi() {
     <div class="my-row">${f("用件", [k("新規予約"), k("変更"), k("キャンセル"), k("伝言"), k("新規相談")].join(" "), false, true)}
       ${f("急ぎ", k("急ぎ") + " " + k("今日でなくてよい"))}</div>
     <div class="my-row">${f("相手の名前・関係（所属）", "", true)}
-      ${f("電話", `<span class="my-c">${sp(3)}－${sp(4)}－${sp(4)}</span>`)}
+      ${f("電話", "", true)}${f("", hk)}
       ${f("折り返し", k("要") + " " + k("不要"))}</div>
-    <div class="my-row">${f("利用者の名前（カタカナ）", "", true, true)}
+    <div class="my-row">${f("利用者の名前（カタカナ）", "", true, true)}${f("", hk)}
       ${f("", k("初めて") + " " + k("いつも"))}
       ${f("契約", k("介護保険") + " " + k("障害") + " " + k("なし") + " " + k("不明"))}</div>
     <div class="my-row">${f("住所（番地まで）", "", true)}</div>
     <div class="my-row"><span class="my-sec">送迎</span>
-      ${f("病院の予約", `<span class="my-c">${sp(1)}月${sp(1)}日（${sp(1)}）</span> ${k("午前")} ${k("午後")} <span class="my-c">${sp(1)}：${sp(1)}</span>`)}
+      ${f("病院の予約", `<span class="my-c">${sp(1)}月${sp(1)}日（${sp(1)}）</span> ${k("午前")} ${k("午後")} <span class="my-c">${sp(1)}：${sp(1)}</span>`)}${f("", hk)}
       ${f("行き先（病院）", "", true)}
       ${f("用件", `<span class="my-c">${sp(5)}</span>`)}</div>
     <div class="my-row">${f("", k("往復") + " " + k("行き") + " " + k("帰り"))}
@@ -1319,6 +1322,11 @@ function makeMemoYoushi() {
       ${f("帰り", `<span class="my-c">${sp(1)}：${sp(1)}</span> ${k("終わったら電話")}`)}
       ${f("乗り方", k("座席") + " " + k("車椅子"))}
       ${f("院内付き添い", k("要") + " " + k("不要"))}</div>
+    <div class="my-row"><span class="my-sec">外出（ガイド）</span>
+      ${f("行き先・目的", "", true)}
+      ${f("待ち合わせ", `<span class="my-c">${sp(4)}</span>`)}
+      ${f("解散", `<span class="my-c">${sp(4)}</span>`)}
+      ${f("時間", `<span class="my-c">${sp(1)}：${sp(1)}〜${sp(1)}：${sp(1)}</span>`)}</div>
     <div class="my-row"><span class="my-sec">変更・取消</span>
       ${f("変更前", "", true)}${f("→ 変更後", "", true)}
       ${f("取消", k("全部") + " " + k("行き") + " " + k("帰り"))}</div>
@@ -1330,6 +1338,9 @@ function makeMemoYoushi() {
       ${f("希望の曜日・時間", "", true)}</div>
     <div class="my-boxes"><div>いまの様子（必ず聞く）</div><div>使いたい理由・きっかけ（必ず聞く）</div><div>ほしい手伝い（必ず聞く）</div></div>
     <div class="my-memo">伝言・用件・メモ<small>名前はカタカナ。日にちは曜日つき、時間は午前／午後つき。電話番号は区切って言い返す。</small></div>
+    <div class="my-row my-ato"><span class="my-sec">そのあと</span>
+      ${f("", k("予定表に記入") + " " + k("担当へ連絡") + " " + k("折り返し済み"))}
+      ${f("対応した人", "", true)}</div>
   </section>`;
   $("memoYoushi").innerHTML = ichimai + ichimai;
 }
