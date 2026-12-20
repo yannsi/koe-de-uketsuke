@@ -146,31 +146,34 @@
   body.denwa .kk-list li .n { font-size: 16px; }
   .kk-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
-  /* 紙のメモ用紙（A4縦）。画面には出さず、印刷のときだけ出す */
+  /* 紙のメモ用紙：どの用件にも使える1枚を、A4縦に上下2枚（切ると A4の半分＝A5横）。画面には出さず、印刷のときだけ出す */
   #memoYoushi { display: none; }
-  @page { size: A4 portrait; margin: 10mm; }
+  @page { size: A4 portrait; margin: 0; }
   @media print {
-    body { background: #fff !important; }
+    body { background: #fff !important; margin: 0; }
     body > *:not(#memoYoushi) { display: none !important; }
     #memoYoushi {
-      display: flex; flex-direction: column; height: 272mm; color: #000; overflow: hidden;
+      display: block; color: #000;
       font-family: "BIZ UDPGothic", "BIZ UDPゴシック", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
       -webkit-print-color-adjust: exact; print-color-adjust: exact;
     }
-    .my-head { display: flex; align-items: baseline; gap: 4mm; border-bottom: 1.2mm solid var(--kind, #333); padding-bottom: 1.5mm; }
-    .my-head h1 { font-size: 17pt; margin: 0; letter-spacing: .05em; }
-    .my-head .kind { font-size: 13pt; font-weight: 700; color: var(--kind, #333); }
-    .my-head .jigyousho { margin-left: auto; font-size: 9pt; color: #555; }
-    .my-meta { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 3mm; font-size: 11pt; margin: 2.5mm 0 1mm; }
-    .my-meta span { border-bottom: .3mm solid #555; padding: 1.5mm 0 .8mm; white-space: nowrap; }
-    .my-items { flex: 1; min-height: 0; display: grid; }
-    .my-item { display: grid; grid-template-columns: 82mm 1fr; gap: 3mm; border-bottom: .3mm solid #999; padding: 1mm 0; min-height: 0; overflow: hidden; }
-    .my-item .k { font-size: 11.5pt; font-weight: 700; line-height: 1.25; }
-    .my-item .k .hissu { font-size: 8.5pt; color: #b3261e; margin-left: 1.5mm; }
-    .my-item .q { font-size: 8.5pt; color: #444; line-height: 1.3; margin-top: .3mm; }
-    .my-item .kaku { border-left: .3mm dotted #bbb; }
-    .my-memo { height: 26mm; border: .4mm solid #555; border-radius: 2mm; margin-top: 2.5mm; padding: 1.5mm 2.5mm; font-size: 10pt; font-weight: 700; }
-    .my-foot { font-size: 8pt; color: #555; margin-top: 1.5mm; text-align: right; }
+    .my { box-sizing: border-box; width: 210mm; height: 148mm; padding: 7mm 9mm 6mm; display: flex; flex-direction: column; gap: 1.2mm; overflow: hidden; font-size: 9.5pt; }
+    .my + .my { border-top: .3mm dashed #888; height: 148.5mm; }
+    .my-row { display: flex; align-items: flex-end; gap: 3mm; min-height: 8.5mm; border-bottom: .3mm solid #777; padding-bottom: .8mm; }
+    .my-row.nashi { border-bottom: none; }
+    .my-title { display: flex; align-items: flex-end; gap: 4mm; border-bottom: .8mm solid #333; padding-bottom: 1mm; }
+    .my-title h1 { font-size: 14pt; margin: 0; letter-spacing: .05em; white-space: nowrap; }
+    .my-f { display: flex; align-items: flex-end; gap: 1.5mm; white-space: nowrap; }
+    .my-f.nobi { flex: 1; }
+    .my-f.nobi::after { content: ""; flex: 1; }
+    .my-l { font-size: 7.5pt; color: #444; font-weight: 700; }
+    .my-l.ookii { font-size: 9pt; color: #000; }
+    .my-c { font-size: 9.5pt; letter-spacing: .02em; }
+    .my-sec { font-size: 7.5pt; font-weight: 700; color: #fff; background: #555; border-radius: 1mm; padding: .3mm 1.5mm; white-space: nowrap; align-self: center; }
+    .my-boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2mm; height: 17mm; }
+    .my-boxes div { border: .3mm solid #777; border-radius: 1mm; padding: .8mm 1.5mm; font-size: 7.5pt; font-weight: 700; color: #444; }
+    .my-memo { flex: 1; min-height: 0; border: .4mm solid #333; border-radius: 1.5mm; padding: 1mm 2mm; font-size: 8pt; font-weight: 700; color: #444; }
+    .my-memo small { font-weight: 400; margin-left: 2mm; }
   }
 
   h2 { font-size: 21px; margin: 28px 0 10px; border-bottom: 2px solid var(--line); padding-bottom: 4px; }
@@ -263,7 +266,7 @@
     <p class="kk-kyoutsu" id="kkKyoutsu"></p>
     <ol class="kk-list" id="kkList"></ol>
     <div class="kk-foot">
-      <button class="small-btn" id="kkPrint" type="button">🖨️ 紙のメモ用紙を印刷</button>
+      <button class="small-btn" id="kkPrint" type="button">🖨️ 紙のメモ用紙を印刷（A4に2枚）</button>
       <button class="small-btn" id="kkReset" type="button">チェックを消す</button>
     </div>
   </section>
@@ -1285,34 +1288,52 @@ function renderKikuKoto() {
 function resetKikuKoto() { kkDone = {}; renderKikuKoto(); }
 $("kkReset").onclick = resetKikuKoto;
 
-// ---- 紙のメモ用紙（いま選んでいる用件の聞くことメモを、手で書き込めるA4にして印刷する）----
-// 中身は KIKU_KOTO から作るので、聞くことメモを直せば紙も自動でそろう。
-function makeMemoYoushi(kind) {
-  const box = $("memoYoushi"); box.innerHTML = "";
-  box.style.setProperty("--kind", KINDS[kind].color);
-  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-
-  const head = el("div", "my-head");
-  head.append(el("h1", null, "電話受付メモ"), el("span", "kind", KINDS[kind].label), el("span", "jigyousho", JIGYOUSHO.name));
-  const meta = el("div", "my-meta");
-  meta.append(el("span", null, "日付　　月　　日（　）"), el("span", null, "時刻　　：　　"), el("span", null, "受けた人"));
-
-  const list = KIKU_KOTO[kind];
-  const items = el("div", "my-items");
-  items.style.gridTemplateRows = `repeat(${list.length}, minmax(0, 1fr))`;
-  list.forEach(([k, q, n, hissu], i) => {
-    const row = el("div", "my-item"), left = el("div");
-    const kk = el("div", "k", `${i + 1}. ${k}`);
-    if (hissu) kk.appendChild(el("span", "hissu", "必ず聞く"));
-    left.append(kk, el("div", "q", q)); // 注意（※）は画面の聞くことメモだけに出す（紙では書く場所を広く取る）
-    row.append(left, el("div", "kaku"));
-    items.appendChild(row);
-  });
-
-  box.append(head, meta, items, el("div", "my-memo", "メモ"),
-    el("div", "my-foot", "名前は全角カタカナで。日にちは曜日つき、時間は午前／午後つき。電話番号は区切って言い返す。"));
+// ---- 紙のメモ用紙（どの用件にも使える1枚。A4縦に上下2枚で印刷し、半分に切って使う）----
+// 項目は聞くことメモ（KIKU_KOTO）の5種類の用件をまとめたもの。聞く項目を変えたら、ここもそろえる。
+function makeMemoYoushi() {
+  const k = (t) => `<span class="my-c">□${t}</span>`;
+  const f = (label, nakami = "", nobi = false, ookii = false) =>
+    `<span class="my-f${nobi ? " nobi" : ""}"><span class="my-l${ookii ? " ookii" : ""}">${label}</span>${nakami}</span>`;
+  const sp = (n) => "　".repeat(n);
+  const ichimai = `
+  <section class="my">
+    <div class="my-title"><h1>電話受付メモ</h1>
+      ${f("日付", `<span class="my-c">${sp(2)}月${sp(2)}日（${sp(1)}）</span>`)}
+      ${f("時刻", `<span class="my-c">${sp(2)}：${sp(2)}</span>`)}
+      ${f("受けた人", "", true)}</div>
+    <div class="my-row">${f("用件", [k("新規予約"), k("変更"), k("キャンセル"), k("伝言"), k("新規相談")].join(" "), false, true)}
+      ${f("急ぎ", k("急ぎ") + " " + k("今日でなくてよい"))}</div>
+    <div class="my-row">${f("相手の名前・関係（所属）", "", true)}
+      ${f("電話", `<span class="my-c">${sp(3)}－${sp(4)}－${sp(4)}</span>`)}
+      ${f("折り返し", k("要") + " " + k("不要"))}</div>
+    <div class="my-row">${f("利用者の名前（カタカナ）", "", true, true)}
+      ${f("", k("初めて") + " " + k("いつも"))}
+      ${f("契約", k("介護保険") + " " + k("障害") + " " + k("なし") + " " + k("不明"))}</div>
+    <div class="my-row">${f("住所（番地まで）", "", true)}</div>
+    <div class="my-row"><span class="my-sec">送迎</span>
+      ${f("病院の予約", `<span class="my-c">${sp(1)}月${sp(1)}日（${sp(1)}）</span> ${k("午前")} ${k("午後")} <span class="my-c">${sp(1)}：${sp(1)}</span>`)}
+      ${f("行き先（病院）", "", true)}
+      ${f("用件", `<span class="my-c">${sp(5)}</span>`)}</div>
+    <div class="my-row">${f("", k("往復") + " " + k("行き") + " " + k("帰り"))}
+      ${f("家への迎え", `<span class="my-c">${sp(1)}：${sp(1)}</span>`)}
+      ${f("帰り", `<span class="my-c">${sp(1)}：${sp(1)}</span> ${k("終わったら電話")}`)}
+      ${f("乗り方", k("座席") + " " + k("車椅子"))}
+      ${f("院内付き添い", k("要") + " " + k("不要"))}</div>
+    <div class="my-row"><span class="my-sec">変更・取消</span>
+      ${f("変更前", "", true)}${f("→ 変更後", "", true)}
+      ${f("取消", k("全部") + " " + k("行き") + " " + k("帰り"))}</div>
+    <div class="my-row"><span class="my-sec">新規相談</span>
+      ${f("", k("初めて使う") + " " + k("事業所を変えたい"))}
+      ${f("性別", k("男") + " " + k("女"))}
+      ${f("年齢", `<span class="my-c">${sp(2)}歳</span>`)}
+      ${f("認定", "", true)}
+      ${f("希望の曜日・時間", "", true)}</div>
+    <div class="my-boxes"><div>いまの様子（必ず聞く）</div><div>使いたい理由・きっかけ（必ず聞く）</div><div>ほしい手伝い（必ず聞く）</div></div>
+    <div class="my-memo">伝言・用件・メモ<small>名前はカタカナ。日にちは曜日つき、時間は午前／午後つき。電話番号は区切って言い返す。</small></div>
+  </section>`;
+  $("memoYoushi").innerHTML = ichimai + ichimai;
 }
-$("kkPrint").onclick = () => { makeMemoYoushi(kkTab); window.print(); };
+$("kkPrint").onclick = () => { makeMemoYoushi(); window.print(); };
 renderKikuKoto();
 
 // ---- 事業所の番号・料金（聞くだけ版で、電話中にすぐ見るメモ）----
