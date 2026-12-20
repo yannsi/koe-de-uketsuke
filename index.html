@@ -121,6 +121,29 @@
   /* 聞くだけ版：音が入っているか分かる棒 */
   #meter { width: 220px; height: 14px; margin: 8px auto 0; border-radius: 7px; background: var(--line); overflow: hidden; }
   #meter span { display: block; height: 100%; width: 0; background: var(--ok); transition: width .1s; }
+  /* 聞くだけ版：電話中の表示（録音している間だけ）。
+     片手で電話を持ったままでも使えるよう、聞くことメモだけを大きく出し、「聞きおわる」は画面の下に固定する */
+  body.denwa h1, body.denwa .lead, body.denwa .notice, body.denwa .mode, body.denwa .hoshiki, body.denwa #kikuNote,
+  body.denwa main > h2, body.denwa .keep-note, body.denwa #cards, body.denwa #cardTools, body.denwa #log, body.denwa #settings,
+  body.denwa .kk-foot { display: none !important; }
+  body.denwa main { padding-bottom: 210px; }
+  body.denwa .talk {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; margin: 0;
+    display: flex; flex-direction: column; align-items: center;
+    background: var(--paper); border-top: 2px solid var(--line); box-shadow: 0 -6px 18px rgba(0,0,0,.08);
+    padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
+  }
+  body.denwa #status { order: 1; margin: 0; font-size: 16px; min-height: 0; line-height: 1.4; }
+  body.denwa #meter { order: 2; margin: 6px auto 0; }
+  body.denwa #timer { order: 3; font-size: 13px; min-height: 0; }
+  body.kiku.denwa #btn {
+    order: 4; width: 100%; max-width: 520px; height: 76px; margin-top: 8px; border-radius: 16px; font-size: 26px;
+  }
+  body.kiku.denwa #btn .ico { display: inline; font-size: 28px; margin: 0 8px 0 0; }
+  body.denwa #kikuKoto { margin-top: 0; }
+  body.denwa .kk-list li .k { font-size: 22px; }
+  body.denwa .kk-list li .q { font-size: 19px; }
+  body.denwa .kk-list li .n { font-size: 16px; }
 
   h2 { font-size: 21px; margin: 28px 0 10px; border-bottom: 2px solid var(--line); padding-bottom: 4px; }
 
@@ -1433,6 +1456,9 @@ async function startKiku() {
     btn.classList.add("on"); btnLabel();
     resetKikuKoto();
     $("kikuNote").hidden = true; // 電話の間は、聞くことメモが上に来るように説明をしまう
+    // 電話中の表示：聞くことメモだけを大きく出し、「聞きおわる」を画面の下に固定する
+    document.body.classList.add("denwa");
+    window.scrollTo(0, 0);
     setStatus(hoshiki === "jibun" ? "聞いています。相手の答えは声に出して言い返してください" : "聞いています（AIは話しません）", "listen");
     startedAt = Date.now();
     timerId = setInterval(tick, 1000); tick();
@@ -1458,6 +1484,11 @@ function cleanupKiku() {
   timerEl.textContent = "";
   btn.classList.remove("on"); btnLabel();
   $("kikuNote").hidden = mode !== "kiku";
+  // 電話中の表示をやめて、ふだんの画面に戻す（文字にしている様子が見えるようにボタンのところへ）
+  if (document.body.classList.contains("denwa")) {
+    document.body.classList.remove("denwa");
+    document.querySelector(".talk").scrollIntoView({ block: "start" });
+  }
 }
 
 function stopKiku(message) {
