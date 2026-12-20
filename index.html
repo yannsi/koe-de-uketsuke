@@ -144,6 +144,34 @@
   body.denwa .kk-list li .k { font-size: 22px; }
   body.denwa .kk-list li .q { font-size: 19px; }
   body.denwa .kk-list li .n { font-size: 16px; }
+  .kk-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+  /* 紙のメモ用紙（A4縦）。画面には出さず、印刷のときだけ出す */
+  #memoYoushi { display: none; }
+  @page { size: A4 portrait; margin: 10mm; }
+  @media print {
+    body { background: #fff !important; }
+    body > *:not(#memoYoushi) { display: none !important; }
+    #memoYoushi {
+      display: flex; flex-direction: column; height: 272mm; color: #000; overflow: hidden;
+      font-family: "BIZ UDPGothic", "BIZ UDPゴシック", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+    .my-head { display: flex; align-items: baseline; gap: 4mm; border-bottom: 1.2mm solid var(--kind, #333); padding-bottom: 1.5mm; }
+    .my-head h1 { font-size: 17pt; margin: 0; letter-spacing: .05em; }
+    .my-head .kind { font-size: 13pt; font-weight: 700; color: var(--kind, #333); }
+    .my-head .jigyousho { margin-left: auto; font-size: 9pt; color: #555; }
+    .my-meta { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 3mm; font-size: 11pt; margin: 2.5mm 0 1mm; }
+    .my-meta span { border-bottom: .3mm solid #555; padding: 1.5mm 0 .8mm; white-space: nowrap; }
+    .my-items { flex: 1; min-height: 0; display: grid; }
+    .my-item { display: grid; grid-template-columns: 82mm 1fr; gap: 3mm; border-bottom: .3mm solid #999; padding: 1mm 0; min-height: 0; overflow: hidden; }
+    .my-item .k { font-size: 11.5pt; font-weight: 700; line-height: 1.25; }
+    .my-item .k .hissu { font-size: 8.5pt; color: #b3261e; margin-left: 1.5mm; }
+    .my-item .q { font-size: 8.5pt; color: #444; line-height: 1.3; margin-top: .3mm; }
+    .my-item .kaku { border-left: .3mm dotted #bbb; }
+    .my-memo { height: 26mm; border: .4mm solid #555; border-radius: 2mm; margin-top: 2.5mm; padding: 1.5mm 2.5mm; font-size: 10pt; font-weight: 700; }
+    .my-foot { font-size: 8pt; color: #555; margin-top: 1.5mm; text-align: right; }
+  }
 
   h2 { font-size: 21px; margin: 28px 0 10px; border-bottom: 2px solid var(--line); padding-bottom: 4px; }
 
@@ -234,7 +262,10 @@
     <div class="kk-tabs" id="kkTabs"></div>
     <p class="kk-kyoutsu" id="kkKyoutsu"></p>
     <ol class="kk-list" id="kkList"></ol>
-    <div class="kk-foot"><button class="small-btn" id="kkReset" type="button">チェックを消す</button></div>
+    <div class="kk-foot">
+      <button class="small-btn" id="kkPrint" type="button">🖨️ 紙のメモ用紙を印刷</button>
+      <button class="small-btn" id="kkReset" type="button">チェックを消す</button>
+    </div>
   </section>
 
   <h2>受付票</h2>
@@ -257,6 +288,8 @@
     <p class="koe-note">選ぶとすぐ保存されます。次に「話しはじめる」を押したときから変わります。</p>
   </details>
 </main>
+<!-- 紙のメモ用紙（印刷のときだけ出る。中身は聞くことメモ KIKU_KOTO から作る） -->
+<div id="memoYoushi"></div>
 
 <!-- 料金はツール集の共通の料金表（本番）をそのまま読む。運賃が改定されたら自動で新しくなる -->
 <script src="https://okc-houmon-tools.web.app/shared/ryokin.js" onerror="window.KaigoRyokin = null"></script>
@@ -1251,6 +1284,35 @@ function renderKikuKoto() {
 }
 function resetKikuKoto() { kkDone = {}; renderKikuKoto(); }
 $("kkReset").onclick = resetKikuKoto;
+
+// ---- 紙のメモ用紙（いま選んでいる用件の聞くことメモを、手で書き込めるA4にして印刷する）----
+// 中身は KIKU_KOTO から作るので、聞くことメモを直せば紙も自動でそろう。
+function makeMemoYoushi(kind) {
+  const box = $("memoYoushi"); box.innerHTML = "";
+  box.style.setProperty("--kind", KINDS[kind].color);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  const head = el("div", "my-head");
+  head.append(el("h1", null, "電話受付メモ"), el("span", "kind", KINDS[kind].label), el("span", "jigyousho", JIGYOUSHO.name));
+  const meta = el("div", "my-meta");
+  meta.append(el("span", null, "日付　　月　　日（　）"), el("span", null, "時刻　　：　　"), el("span", null, "受けた人"));
+
+  const list = KIKU_KOTO[kind];
+  const items = el("div", "my-items");
+  items.style.gridTemplateRows = `repeat(${list.length}, minmax(0, 1fr))`;
+  list.forEach(([k, q, n, hissu], i) => {
+    const row = el("div", "my-item"), left = el("div");
+    const kk = el("div", "k", `${i + 1}. ${k}`);
+    if (hissu) kk.appendChild(el("span", "hissu", "必ず聞く"));
+    left.append(kk, el("div", "q", q)); // 注意（※）は画面の聞くことメモだけに出す（紙では書く場所を広く取る）
+    row.append(left, el("div", "kaku"));
+    items.appendChild(row);
+  });
+
+  box.append(head, meta, items, el("div", "my-memo", "メモ"),
+    el("div", "my-foot", "名前は全角カタカナで。日にちは曜日つき、時間は午前／午後つき。電話番号は区切って言い返す。"));
+}
+$("kkPrint").onclick = () => { makeMemoYoushi(kkTab); window.print(); };
 renderKikuKoto();
 
 // ---- 事業所の番号・料金（聞くだけ版で、電話中にすぐ見るメモ）----
