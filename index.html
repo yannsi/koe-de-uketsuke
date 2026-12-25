@@ -67,6 +67,11 @@
   .mode button[aria-pressed="true"] { background: var(--accent); color: #fff; }
   .mode button:disabled { cursor: not-allowed; opacity: .55; }
   .mode button small { display: block; font-size: 13px; font-weight: 400; }
+  #nokoriRokuon { max-width: 520px; margin: 14px auto; }
+  #nokoriRokuon .hint { text-align: left; margin: 0 0 8px; border-color: #a15c00; }
+  #nokoriRokuon button { font: inherit; font-size: 17px; min-height: 48px; padding: 8px 14px; margin: 4px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: inherit; }
+  #nokoriRokuon #nokoriOkuru { background: #2f7a4f; color: #fff; font-weight: 700; }
+  #nokoriRokuon button.danger { background: #b3261e; color: #fff; }
   #kikuNote { margin: -4px auto 14px; max-width: 520px; text-align: left; }
   .hoshiki { display: flex; gap: 8px; margin: -6px auto 12px; max-width: 420px; }
   .hoshiki button {
@@ -125,7 +130,7 @@
      片手で電話を持ったままでも使えるよう、聞くことメモだけを大きく出し、「聞きおわる」は画面の下に固定する */
   body.denwa h1, body.denwa .lead, body.denwa .notice, body.denwa .mode, body.denwa .hoshiki, body.denwa #kikuNote,
   body.denwa main > h2, body.denwa .keep-note, body.denwa #cards, body.denwa #cardTools, body.denwa #log, body.denwa #settings,
-  body.denwa .kk-foot { display: none !important; }
+  body.denwa .kk-foot, body.denwa #nokoriRokuon { display: none !important; }
   body.denwa main { padding-bottom: 210px; }
   body.denwa .talk {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; margin: 0;
@@ -221,6 +226,12 @@
     <button id="btn" type="button"><span class="ico">🎙️</span>話しはじめる</button>
     <div id="status">　</div>
     <div id="meter" hidden><span></span></div>
+    <div id="nokoriRokuon" hidden>
+      <p class="hint" id="nokoriText"></p>
+      <button type="button" id="nokoriOkuru">もう一度送る</button>
+      <button type="button" id="nokoriHozon">録音を保存する</button>
+      <button type="button" id="nokoriSuteru">録音を捨てる</button>
+    </div>
     <div id="timer"></div>
   </div>
 
@@ -1505,9 +1516,42 @@ function stopKiku(message) {
   kikuBusy = true; btn.disabled = true; // 文字にし終わるまで次を始めない
 }
 
-async function kikiotoshiShori(blob, byou, message, h = hoshiki) {
+// ---- 送れなかった録音 ----
+// 送信や受付票づくりに失敗しても録音を失わないように、うまくいくまでこの画面に取っておく
+// （画面を閉じると消えるので、閉じようとしたら知らせる。端末に残したいときは「録音を保存する」）
+let nokoriRokuon = []; // { blob, byou, h, at, kaiwa（文字にできていれば） }
+function showNokori() {
+  const n = nokoriRokuon.length;
+  $("nokoriRokuon").hidden = !n;
+  if (!n) return;
+  const r = nokoriRokuon[0];
+  $("nokoriText").textContent = `受付票にできていない録音があります（${uketsukeJikan(r.at)}・${Math.floor(r.byou / 60)}分${r.byou % 60}秒${n > 1 ? `、ほか${n - 1}件` : ""}）。この画面を閉じると消えます。`;
+}
+function nokosu(r) { if (!nokoriRokuon.includes(r)) nokoriRokuon.push(r); showNokori(); }
+function nokoriKara(r) { nokoriRokuon = nokoriRokuon.filter((x) => x !== r); showNokori(); }
+$("nokoriOkuru").onclick = () => {
+  const r = nokoriRokuon[0];
+  if (!r || rec || session || connecting || kikuBusy) return;
+  kikuBusy = true; btn.disabled = true; lockMode(true);
+  kikiotoshiShori(r.blob, r.byou, "", r.h, r);
+};
+$("nokoriHozon").onclick = () => {
+  const r = nokoriRokuon[0]; if (!r) return;
+  const a = document.createElement("a"), d = new Date(r.at), p = (n) => String(n).padStart(2, "0");
+  const ext = /mp4/.test(r.blob.type) ? "m4a" : /ogg/.test(r.blob.type) ? "ogg" : "webm";
+  a.href = URL.createObjectURL(r.blob);
+  a.download = `denwa-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.${ext}`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+};
+twoTap($("nokoriSuteru"), "録音を捨てる", "もう一度押すと消えます", () => { if (!kikuBusy && nokoriRokuon[0]) nokoriKara(nokoriRokuon[0]); });
+window.addEventListener("beforeunload", (e) => { if (nokoriRokuon.length || rec || kikuBusy) { e.preventDefault(); e.returnValue = ""; } });
+
+async function kikiotoshiShori(blob, byou, message, h = hoshiki, r0 = null) {
+  const rokuon = r0 || { blob, byou, h, at: Date.now(), kaiwa: null };
   try {
     if (byou < 3 || blob.size < 2000) { setStatus("録音が短すぎました"); return; }
+    if (!rokuon.kaiwa) {
     setStatus((message ? message + "。" : "") + "会話を文字にしています…（少し時間がかかります）");
     const r = await fetch(workerUrl("/mojiokoshi") + (h === "jibun" ? "?hoshiki=jibun" : ""), {
       method: "POST",
@@ -1520,25 +1564,31 @@ async function kikiotoshiShori(blob, byou, message, h = hoshiki) {
     const kaiwa = (data.kaiwa || []).filter((t) => t.text);
     if (!kaiwa.length) {
       setStatus(h === "jibun" ? "声が聞き取れませんでした。スマホ（パソコン）を口の近くに置いて、もう一度試してください" : "会話が聞き取れませんでした。電話のスピーカーの近くに置いて、もう一度試してください", "err");
+      nokosu(rokuon);
       return;
     }
+    rokuon.kaiwa = kaiwa; // 受付票づくりだけ失敗したときは、次は文字にするところを飛ばす
 
     // 会話を画面に出す（相手は左、職員は右）
     const hr = document.createElement("p"); hr.className = "kugiri";
     hr.textContent = `── 電話の聞き取り（${uketsukeJikan(Date.now())}・${Math.floor(byou / 60)}分${byou % 60}秒）──`;
     clearEmpty(logEl); logEl.appendChild(hr);
     for (const t of kaiwa) addText(newBubble(t.who === "職員" ? "me" : "ai", t.who), t.text);
+    }
+    const kaiwa = rokuon.kaiwa;
 
     const aiteMoji = kaiwa.filter((t) => t.who === "相手").reduce((n, t) => n + t.text.length, 0);
     const zenbu = kaiwa.reduce((n, t) => n + t.text.length, 0);
-    if (Math.max(aiteMoji, zenbu / 2) < SEIRI_SAITEI_MOJI) { setStatus("会話が短く、受付票に書けることがありませんでした"); return; }
+    if (Math.max(aiteMoji, zenbu / 2) < SEIRI_SAITEI_MOJI) { setStatus("会話が短く、受付票に書けることがありませんでした"); nokoriKara(rokuon); return; }
 
     setStatus("受付票を作っています…");
     const n = await seiriSuru(kaiwa.map((t) => `${t.who}：${t.text}`).join("\n"), h === "jibun" ? "jibun" : "kikitori");
+    nokoriKara(rokuon);
     setStatus(n ? `受付票を${n}件作りました。内容を確かめてください` : "会話の中に、受付票に書けることがありませんでした", n ? "listen" : "");
   } catch (err) {
     console.error(err);
-    setStatus(err.message || "うまくいきませんでした", "err");
+    nokosu(rokuon);
+    setStatus((err instanceof TypeError ? "ネットにつながらず、送れませんでした" : err.message || "うまくいきませんでした") + "。録音は残っています", "err");
   } finally {
     kikuBusy = false; btn.disabled = false; lockMode(false);
   }
